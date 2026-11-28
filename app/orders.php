@@ -8,32 +8,7 @@ $linkId = max(0, int_param('link'));
 $campaignId = max(0, int_param('campaign'));
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     check_csrf();
-    if (post('action') === 'legacy-source') {
-        $numbers = array_unique((array)($_POST['legacy'] ?? []));
-        $title = post('source_title');
-        if (!$numbers || count($numbers) > 50 || !$title || mb_strlen($title) > 160) {
-            flash(t('Choose tickets and enter a QR name.'), 'err');
-            redirect('/app/orders.php');
-        }
-        sort($numbers, SORT_STRING);
-        db()->beginTransaction();
-        $short = unique_code();
-        q("INSERT INTO links (user_id,code,title,target_url) VALUES (?,?,?,'')", [$uid,$short,$title]);
-        $newLink = (int)db()->lastInsertId();
-        foreach ($numbers as $number) {
-            if (!is_string($number) || !q('SELECT 1 FROM ticket_orders WHERE number=? AND user_id=? AND paid_at IS NOT NULL', [$number,$uid])->fetchColumn()) {
-                db()->rollBack(); http_response_code(404); exit;
-            }
-            ticket_code($number);
-            if (q('UPDATE ticket_admissions SET link_id=?, source_code=? WHERE order_number=? AND link_id IS NULL AND source_code IS NULL',
-                [$newLink,$short,$number])->rowCount() !== 1) {
-                db()->rollBack(); flash(t('A selected ticket already has a source QR.'), 'err'); redirect('/app/orders.php');
-            }
-        }
-        step_save($newLink, ['type'=>'page','title'=>$title,'intro'=>'','config'=>['links'=>[]],'required'=>0,'active'=>1]);
-        db()->commit();
-        redirect('/app/orders.php?link=' . $newLink);
-    } elseif (post('action') === 'refund') {
+    if (post('action') === 'refund') {
         $saved = post('refunded_in_paypal') === '1' && record_ticket_refund($uid, post('number'));
         $type = $saved ? 'ok' : 'err';
         $message = $saved ? t('Refund recorded. This ticket is void.') : t('Refund could not be recorded.');
@@ -61,16 +36,16 @@ $where = 'o.user_id = ? AND o.paid_at IS NOT NULL';
 $params = [$uid];
 if ($linkId) { $where .= ' AND l.id = ?'; $params[] = $linkId; }
 if ($campaignId) { $where .= ' AND c.id = ?'; $params[] = $campaignId; }
-$orders = q("SELECT o.*, r.recorded_at AS refunded_at,d.holder, a.code, a.checked_in_at, l.id AS source_id, a.source_code,
+$orders = q("SELECT o.*, m.attributed_at, r.recorded_at AS refunded_at,d.holder, a.code, a.checked_in_at, l.id AS source_id, a.source_code,
                     l.title AS source_title, c.name AS campaign_name FROM ticket_orders o
              LEFT JOIN ticket_admissions a ON a.order_number = o.number
+             LEFT JOIN ticket_manual_attributions m ON m.order_number = o.number
              LEFT JOIN ticket_refunds r ON r.order_number = o.number
              LEFT JOIN ticket_sale_details d ON d.order_number = o.number
              LEFT JOIN links l ON l.id = a.link_id AND l.user_id = o.user_id
              LEFT JOIN campaigns c ON c.id = l.campaign_id AND c.user_id = o.user_id
              WHERE $where ORDER BY o.paid_at DESC,o.number", $params);
 page_head(t('Orders'), 'orders');
-$unassigned = [];
 ?>
 <div class="page-head"><h1><?= te('Orders') ?></h1>
   <a class="button" href="/app/ticket-scan.php?<?= e(http_build_query(array_filter(['link'=>$linkId, 'campaign'=>$campaignId]))) ?>"><?= te('Check-in') ?></a>
@@ -89,10 +64,9 @@ $unassigned = [];
 <div class="table-wrap"><table class="data">
   <thead><tr><?php foreach (['Order number','Ticket','Source QR code','Campaign','Buyer','Price (EUR)','Paid','Check-in'] as $heading): ?><th><?= te($heading) ?></th><?php endforeach; ?></tr></thead>
   <tbody><?php do { $code = $order['code'] ?? ticket_code($order['number']);
-    if (!$order['source_code'] && !$order['source_id']) $unassigned[$order['number']] = $code . ' · ' . $order['title'];
     ?><tr data-search="<?= e(implode(' ', [$code,$order['number'],$order['holder'],$order['buyer'],$order['title']])) ?>">
     <td><a href="/ticket-receipt.php?n=<?= e($order['number']) ?>"><?= e($code) ?></a></td><td><?= e($order['title']) ?><?php if ($order['holder']): ?><br><?= te('Ticket holder') ?> · <?= e($order['holder']) ?><?php endif; ?></td>
-    <td><?php if ($order['source_id']): ?><a href="/app/code.php?id=<?= (int)$order['source_id'] ?>"><?= e($order['source_title'] . ' · ' . $order['source_code']) ?></a><?php else: ?><?= e($order['source_code'] ?? t('Unknown')) ?><?php endif; ?></td>
+    <td><?php if ($order['source_id']): ?><a href="/app/code.php?id=<?= (int)$order['source_id'] ?>"><?= e($order['source_title'] . ' · ' . $order['source_code']) ?></a><?php else: ?><?= e($order['source_code'] ?? t('Unknown')) ?><?php endif; ?><?php if ($order['attributed_at']): ?><br><small><?= te('Manually attributed') ?></small><?php endif; ?></td>
     <td><?= e($order['campaign_name'] ?? '—') ?></td><td><?= e($order['buyer']) ?>
       <?php if (!$order['refunded_at']): ?><details><summary><?= te('Confirmation emails') ?></summary>
         <form method="post"><?= csrf_field() ?><input type="hidden" name="number" value="<?= e($order['number']) ?>">
@@ -112,13 +86,6 @@ $unassigned = [];
 <p id="no-order-match" role="status" hidden><?= te('No matching tickets.') ?></p>
 <?php else: ?><p><?= te('No paid ticket orders yet.') ?></p><?php endif; ?>
 </section>
-<?php if ($unassigned): ?><details class="block"><summary><?= te('Assign a source QR to older tickets') ?></summary>
-  <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="legacy-source">
-    <div class="field"><label for="source-title"><?= te('New QR code name') ?></label><input id="source-title" name="source_title" maxlength="160" required></div>
-    <?php foreach ($unassigned as $number=>$description): ?><div><label><input type="checkbox" name="legacy[]" value="<?= e($number) ?>"> <?= e($description) ?></label></div><?php endforeach; ?>
-    <button class="button small"><?= te('Create and assign QR code') ?></button>
-  </form>
-</details><?php endif; ?>
 <dialog id="refund-dialog" aria-labelledby="refund-title" style="max-width:min(30rem,90vw)">
   <h2 id="refund-title"><?= te('Refund') ?> <span id="refund-code"></span></h2>
   <p><?= te('Open PayPal Activity in the receiving account, select this transaction and choose Issue a refund.') ?></p>

@@ -24,7 +24,7 @@ main,video{position:fixed;inset:0;width:100%;height:100%}video{object-fit:cover}
 .back,button{border:0;border-radius:2rem;padding:.75rem 1.2rem;background:white;color:#211831;font:inherit;text-decoration:none}
 .back{position:absolute;top:max(1rem,env(safe-area-inset-top));left:max(1rem,env(safe-area-inset-left))}
 .guide{position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(66vw,48vh,23rem);aspect-ratio:1;border:2px solid white;border-radius:1rem;box-shadow:0 0 0 100vmax #0004;pointer-events:none}
-.hint{position:absolute;left:50%;bottom:max(2rem,env(safe-area-inset-bottom));transform:translateX(-50%);margin:0;background:#18151ce8;border-radius:1rem;padding:.6rem 1rem;text-align:center;width:max-content;max-width:90%}
+.hint{position:absolute;left:50%;bottom:calc(100% + .5rem);transform:translateX(-50%);margin:0;background:#18151ce8;border-radius:1rem;padding:.6rem 1rem;text-align:center;width:max-content;max-width:min(90vw,28rem)}
 dialog{width:min(26rem,90vw);border:0;border-top:8px solid #a91731;border-radius:1rem;padding:1.5rem;color:#211831;overflow-wrap:anywhere}
 dialog[data-ok="true"]{border-color:#168349}dialog::backdrop{background:#0008}h1{font-size:1.55rem;margin:0}
 dialog button{background:#211831;color:white;width:100%}#details{white-space:pre-line}
@@ -37,9 +37,8 @@ dialog button{background:#211831;color:white;width:100%}#details{white-space:pre
 <main id="scanner" data-csrf="<?= e(csrf_token()) ?>" data-success="<?= te('Checked in') ?>" data-invalid="<?= te('Invalid ticket') ?>"
  data-unavailable="<?= te('Camera unavailable. Enter a ticket number to check in.') ?>" data-unknown="<?= te('Check-in could not be verified. Check Orders before admitting this person.') ?>"
  data-instructions="<?= te('Point the camera at a ticket QR code.') ?>" data-holder="<?= te('Ticket holder') ?>" data-buyer="<?= te('Buyer') ?>">
-  <video muted autoplay playsinline aria-label="<?= te('Check-in') ?>"></video><div class="guide"></div>
+  <video muted autoplay playsinline aria-label="<?= te('Check-in') ?>"></video><div class="guide"><p class="hint" role="status"><?= te('Point the camera at a ticket QR code.') ?></p></div>
   <a class="back" href="<?= e($back) ?>">← <?= te('Back') ?></a>
-  <p class="hint" role="status"><?= te('Point the camera at a ticket QR code.') ?></p>
   <details class="manual"><summary><?= te('Enter ticket number') ?></summary>
     <form id="manual-entry"><label for="ticket-number"><?= te('Ticket number') ?></label><input id="ticket-number" name="ticket" required maxlength="40" placeholder="TKT-7K4M-P9RX" autocomplete="off" autocapitalize="characters">
     <button><?= te('Check in') ?></button></form></details>

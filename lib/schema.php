@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Creates tables on first run and seeds the bootstrap admin (ADMIN_USER).
  * Cheap check on every request: one query against a 1-row table.
  */
-const SCHEMA_VERSION = 12;
+const SCHEMA_VERSION = 13;
 
 function migrate(PDO $pdo): void
 {
@@ -169,8 +169,39 @@ function migrate(PDO $pdo): void
 
     $pdo->exec("ALTER TABLE users ADD COLUMN IF NOT EXISTS paypal_email VARCHAR(254) NULL");
     migrate_ticket_orders($pdo);
+    if ($v === 12) attribute_legacy_ticket_pair($pdo);
     $pdo->exec('DELETE FROM schema_version');
     $pdo->exec('INSERT INTO schema_version (version) VALUES (' . SCHEMA_VERSION . ')');
+}
+
+/** One-time owner-confirmed correction. Receipt tokens are stored here only as hashes. */
+function attribute_legacy_ticket_pair(PDO $pdo): void
+{
+    $pdo->beginTransaction();
+    try {
+        $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        $orders = $pdo->query("SELECT a.order_number, l.id, l.code
+            FROM ticket_orders o JOIN ticket_admissions a ON a.order_number = o.number
+            JOIN links l ON l.id = 12 AND l.user_id = o.user_id
+            JOIN steps s ON s.link_id = l.id AND s.type = 'ticket'
+            WHERE o.paid_at IS NOT NULL AND SHA2(o.number, 256) IN (
+                '9acc66698fc8ca6abb14775e0014fe69835840dc6da72323e9ed6755ea795a92',
+                '3967b64a67565bbe39af31befa57750e6ab88affd7c2472ad4ea3c4b40eb0c33')
+            ORDER BY a.order_number" . $lock)->fetchAll(PDO::FETCH_ASSOC);
+        if (count($orders) === 2) {
+            $assign = $pdo->prepare('UPDATE ticket_admissions SET link_id=?, source_code=? WHERE order_number=?');
+            $mark = $pdo->prepare('INSERT INTO ticket_manual_attributions (order_number)
+                SELECT ? WHERE NOT EXISTS (SELECT 1 FROM ticket_manual_attributions WHERE order_number=?)');
+            foreach ($orders as $order) {
+                $assign->execute([$order['id'], $order['code'], $order['order_number']]);
+                $mark->execute([$order['order_number'], $order['order_number']]);
+            }
+        }
+        $pdo->commit();
+    } catch (Throwable $error) {
+        $pdo->rollBack();
+        throw $error;
+    }
 }
 
 /** Local-dev schema for SQLite (same tables, SQLite types). */
@@ -243,6 +274,9 @@ function migrate_ticket_orders(PDO $pdo): void
         FOREIGN KEY (link_id) REFERENCES links(id) ON DELETE SET NULL,
         FOREIGN KEY (order_number) REFERENCES ticket_orders(number) ON DELETE CASCADE
     )");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS ticket_manual_attributions (
+        order_number CHAR(32) PRIMARY KEY, attributed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (order_number) REFERENCES ticket_orders(number) ON DELETE CASCADE)");
     $pdo->exec("CREATE TABLE IF NOT EXISTS ticket_sale_details (
         order_number CHAR(32) PRIMARY KEY, holder VARCHAR(160) NOT NULL,
         service_date DATE NULL, profile TEXT NOT NULL, invoice_to TEXT NULL,

@@ -62,6 +62,7 @@ return [
     'Buyer VAT ID (if applicable)' => 'UID des Rechnungsempfängers (falls zutreffend)',
     'Complete your invoice details.' => 'Bitte vervollständige die Rechnungsangaben.',
     'Ticket holder' => 'Ticketinhaber',
+    'Manually attributed' => 'Manuell zugeordnet',
     'Invoice number' => 'Rechnungsnummer',
     'Invoice date' => 'Rechnungsdatum',
     'Seller' => 'Verkäufer',
