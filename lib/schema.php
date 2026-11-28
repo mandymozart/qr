@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Creates tables on first run and seeds the bootstrap admin (ADMIN_USER).
  * Cheap check on every request: one query against a 1-row table.
  */
-const SCHEMA_VERSION = 11;
+const SCHEMA_VERSION = 12;
 
 function migrate(PDO $pdo): void
 {
@@ -251,5 +251,8 @@ function migrate_ticket_orders(PDO $pdo): void
         ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY';
     $pdo->exec("CREATE TABLE IF NOT EXISTS ticket_invoices (
         id $invoiceId, order_number CHAR(32) NOT NULL UNIQUE,
+        FOREIGN KEY (order_number) REFERENCES ticket_orders(number) ON DELETE CASCADE)");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS ticket_refunds (
+        order_number CHAR(32) PRIMARY KEY, recorded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (order_number) REFERENCES ticket_orders(number) ON DELETE CASCADE)");
 }

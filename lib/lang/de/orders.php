@@ -1,5 +1,14 @@
 <?php
 return [
+    'Refund' => 'Rückzahlung',
+    'Refunded' => 'Erstattet',
+    'Refunded ticket' => 'Erstattetes Ticket – kein Einlass',
+    'Refund recorded. This ticket is void.' => 'Rückzahlung erfasst. Das Ticket ist entwertet.',
+    'Refund could not be recorded.' => 'Rückzahlung konnte nicht erfasst werden.',
+    'Open PayPal Activity in the receiving account, select this transaction and choose Issue a refund.' => 'Öffne im PayPal-Konto, das die Zahlung erhalten hat, die Aktivitäten. Wähle diese Transaktion und dann „Rückzahlung senden“.',
+    'Open PayPal Activity' => 'PayPal-Aktivitäten öffnen',
+    'I issued the full refund in PayPal. Void this ticket for check-in.' => 'Ich habe den vollen Betrag in PayPal erstattet. Dieses Ticket für den Einlass entwerten.',
+    'Mark as refunded' => 'Als erstattet markieren',
     'Confirmation emails' => 'Bestätigungsmails',
     'Accepted for sending' => 'Zum Versand angenommen',
     'No successful send recorded' => 'Kein erfolgreicher Versand erfasst',

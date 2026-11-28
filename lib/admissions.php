@@ -3,8 +3,9 @@ declare(strict_types=1);
 
 function ticket_receipt_order(string $number): array|false
 {
-    return q('SELECT o.*, d.holder,d.service_date,d.profile,d.invoice_to,i.id AS invoice_id
+    return q('SELECT o.*, d.holder,d.service_date,d.profile,d.invoice_to,i.id AS invoice_id,r.recorded_at AS refunded_at
         FROM ticket_orders o LEFT JOIN ticket_sale_details d ON d.order_number=o.number
+        LEFT JOIN ticket_refunds r ON r.order_number=o.number
         LEFT JOIN ticket_invoices i ON i.order_number=o.number WHERE o.number = ?', [$number])->fetch();
 }
 
@@ -50,9 +51,28 @@ function check_in_ticket(int $seller, string $input, int $linkId = 0, int $campa
         [$seller, $key, $linkId, $linkId, $campaignId, $campaignId])->fetch();
     if (!$order) return ['err', t('No paid ticket found.')];
     $code = $order['code'] ?? ticket_code($order['number']);
+    db()->beginTransaction();
+    // Both admission and refund take the same order lock before checking its state.
+    q('UPDATE ticket_orders SET number = number WHERE number = ?', [$order['number']]);
+    if (q('SELECT 1 FROM ticket_refunds WHERE order_number = ?', [$order['number']])->fetchColumn()) {
+        db()->rollBack();
+        return ['err', t('Refunded ticket') . ' · ' . $code];
+    }
     $changed = q('UPDATE ticket_admissions SET checked_in_at = NOW() WHERE order_number = ? AND checked_in_at IS NULL',
         [$order['number']])->rowCount();
+    db()->commit();
     if ($changed) return ['ok', t('Checked in') . ' · ' . $code . ' · ' . ($order['holder'] ?: $order['buyer']) . ' · ' . $order['title']];
     $time = q('SELECT checked_in_at FROM ticket_admissions WHERE order_number = ?', [$order['number']])->fetchColumn();
     return ['err', t('Already checked in') . ' · ' . $time . ' · ' . $code];
+}
+
+function record_ticket_refund(int $seller, string $number): bool
+{
+    db()->beginTransaction();
+    q('UPDATE ticket_orders SET number = number WHERE number = ? AND user_id = ?', [$number, $seller]);
+    $saved = q('INSERT INTO ticket_refunds (order_number)
+        SELECT number FROM ticket_orders WHERE number = ? AND user_id = ? AND paid_at IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM ticket_refunds WHERE order_number = ?)', [$number, $seller, $number])->rowCount();
+    db()->commit();
+    return $saved === 1;
 }
