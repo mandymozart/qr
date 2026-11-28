@@ -61,7 +61,8 @@ function check_in_ticket(int $seller, string $input, int $linkId = 0, int $campa
     $changed = q('UPDATE ticket_admissions SET checked_in_at = NOW() WHERE order_number = ? AND checked_in_at IS NULL',
         [$order['number']])->rowCount();
     db()->commit();
-    if ($changed) return ['ok', t('Checked in') . ' · ' . $code . ' · ' . ($order['holder'] ?: $order['buyer']) . ' · ' . $order['title']];
+    if ($changed) return ['ok', t('Checked in') . ' · ' . $code . ' · ' . ($order['holder'] ?: $order['buyer']) . ' · ' . $order['title'],
+        ['code'=>$code, 'event'=>$order['title'], 'holder'=>$order['holder'] ?: '', 'buyer'=>$order['buyer']]];
     $time = q('SELECT checked_in_at FROM ticket_admissions WHERE order_number = ?', [$order['number']])->fetchColumn();
     return ['err', t('Already checked in') . ' · ' . $time . ' · ' . $code];
 }

@@ -196,3 +196,10 @@ body.street.app { font-size: 16px; background: var(--paper); color: var(--ink); 
   box-shadow: inset 3px 3px 0 rgba(23, 10, 44, .45);
 }
 .street.app .menu-item:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+
+.street.app .orders-grid { border:4px solid var(--ink); border-radius:18px; overflow:hidden; background:white; box-shadow:5px 5px 0 var(--ink); }
+.orders-filters { display:flex; flex-wrap:wrap; align-items:flex-end; gap:.75rem; padding:1rem; border-bottom:3px solid var(--ink); }
+.orders-filters .field { flex:1 1 12rem; min-width:0; margin:0; }
+.orders-grid .table-wrap { overflow-x:auto; }
+.street.app .orders-grid table.data { border:0; border-radius:0; box-shadow:none; }
+.orders-grid > p { padding:0 1rem; }
