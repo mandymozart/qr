@@ -8,7 +8,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/lib/app.php';
 
 $code = (string) ($_GET['c'] ?? $_POST['c'] ?? '');
-$link = $code !== '' ? q('SELECT l.*, c.name AS campaign, u.name AS owner_name FROM links l
+$link = $code !== '' ? q('SELECT l.*, c.name AS campaign, u.name AS owner_name, u.paypal_email FROM links l
                           LEFT JOIN campaigns c ON c.id = l.campaign_id LEFT JOIN users u ON u.id = l.user_id
                           WHERE l.code = ? AND l.active = 1', [$code])->fetch() : null;
 if (!$link) redirect('/?c=' . rawurlencode($code)); // shows the friendly "not found" page
@@ -54,6 +54,21 @@ $showResults = false;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = post('action');
+    if ($step['type'] === 'ticket' && $action === 'buy') {
+        check_csrf();
+        if (!$link['paypal_email']) redirect($self);
+        $number = bin2hex(random_bytes(16));
+        $cfg = $step['config'];
+        q('INSERT INTO ticket_orders (number,user_id,title,price,recipient) VALUES (?,?,?,?,?)',
+            [$number, $link['user_id'], $step['title'], $cfg['price'], $link['paypal_email']]);
+        $paypal = config('paypal_sandbox') ? 'www.sandbox.paypal.com' : 'www.paypal.com';
+        redirect('https://' . $paypal . '/cgi-bin/webscr?' . http_build_query([
+            'cmd' => '_xclick', 'business' => $link['paypal_email'], 'item_name' => $step['title'],
+            'amount' => $cfg['price'], 'currency_code' => 'EUR', 'invoice' => $number, 'no_shipping' => 1,
+            'notify_url' => base_url() . '/paypal-ipn.php', 'return' => base_url() . '/ticket-receipt.php?n=' . $number,
+            'cancel_return' => base_url() . $self, 'rm' => 1,
+        ]));
+    }
     if ($action === 'skip' && !$step['required'] && $target !== '') redirect($target);
     if (post('website') !== '') redirect($target ?: $self); // honeypot
     if (step_rate_limited($step, $visitor)) {
@@ -100,6 +115,10 @@ $intro = trim((string) $step['intro']);
       <?php if ($target !== ''): ?><a class="btn" href="<?= e($target) ?>"><?= te('Continue') ?> →</a><?php endif; ?>
     </div>
 
+  <?php elseif ($step['type'] === 'ticket'): ?>
+    <?php if (!$link['paypal_email']): ?><p><?= te('Ticket sales are currently unavailable.') ?></p><?php else: ?>
+    <form method="post"><?= csrf_field() ?><button class="button" name="action" value="buy"><?= te('Buy ticket') ?> · <?= e($cfg['price']) ?> EUR · PayPal</button></form>
+    <?php endif; ?>
   <?php elseif ($step['type'] === 'info'): ?>
     <div class="step-links">
       <a class="btn r" href="<?= e($cfg['button_url'] ?? '#') ?>" rel="noopener"><?= e($cfg['button_label'] ?? t('Open')) ?></a>

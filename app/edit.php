@@ -7,14 +7,14 @@ $id = int_param('id');
 $link = $id ? find_link($id, $user) : null;
 if ($id && !$link) { http_response_code(404); exit(t('Not found')); }
 
-$data = $link ?? ['title' => '', 'target_url' => 'https://', 'code' => '', 'campaign_id' => int_param('campaign') ?: null, 'active' => 1, 'placement' => '', 'utm' => 1];
+$data = $link ?? ['title' => '', 'target_url' => '', 'code' => '', 'campaign_id' => int_param('campaign') ?: null, 'active' => 1, 'placement' => '', 'utm' => 1];
 $errors = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     check_csrf();
     $data = [
         'title' => post('title'),
-        'target_url' => post('target_url'),
+        'target_url' => !$link && post('mini_only') && in_array(post('preset'), ['flyer', 'tickets'], true) ? '' : post('target_url'),
         'code' => post('code'),
         'campaign_id' => (int) post('campaign_id') ?: null,
         'active' => isset($_POST['active']) ? 1 : 0,
@@ -72,6 +72,9 @@ page_head($link ? t('Edit code') : t('New code'), 'codes');
   <?= csrf_field() ?>
   <div class="field"><label for="title"><?= te('Name') ?></label>
     <input id="title" name="title" required value="<?= e($data['title']) ?>" placeholder="<?= te('Flyer Westbahnhof') ?>"><?= err($errors, 'title') ?></div>
+  <?php if (!$link): ?>
+    <label id="mini-destination" hidden><input type="checkbox" name="mini_only" value="1"<?= post('mini_only') ? ' checked' : '' ?>> <?= te('Use the minisite as the final destination') ?></label>
+  <?php endif; ?>
   <div class="field"><label for="target_url"><?= te('Target URL') ?></label>
     <input id="target_url" name="target_url" type="url" value="<?= e($data['target_url']) ?>"><?= err($errors, 'target_url') ?: '<div class="field-hint">' . te('Leave empty to host a small page or flyer instead (set it up as a mini-app after saving).') . '</div>' ?></div>
 

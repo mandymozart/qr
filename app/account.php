@@ -28,6 +28,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array(post('action'), ['api_crea
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$newKey) {
     check_csrf();
     switch (post('action')) {
+        case 'paypal':
+            if (!empty($user['impersonator_id'])) { http_response_code(403); exit; }
+            $email = post('paypal_email');
+            if ($email !== '' && (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 254)) {
+                flash(t('Enter your PayPal account email.'), 'err');
+            } else {
+                q('UPDATE users SET paypal_email = ? WHERE id = ?', [$email ?: null, $user['id']]);
+                flash(t('Saved.'));
+            }
+            redirect('/app/account.php#paypal');
         case 'profile':
             q('UPDATE users SET name = ? WHERE id = ?', [post('name'), $user['id']]);
             flash(t('Saved.'));
@@ -73,6 +83,21 @@ page_head(t('Account'));
     <button class="button ghost"><?= te('Save') ?></button>
   </form>
   <p class="field-hint"><?= te('To change your email, ask an admin.') ?></p>
+</section>
+
+<section class="block" id="paypal">
+  <h3><?= te('PayPal account') ?></h3>
+  <p><?= te('Use this account to receive payments for all your tickets.') ?></p>
+  <?php if (empty($user['impersonator_id'])): ?>
+  <?php if (config('paypal_client_id') && config('paypal_client_secret')): ?>
+  <form method="post" action="/app/paypal.php"><?= csrf_field() ?><button class="button"><?= te('Connect with PayPal') ?></button></form>
+  <?php endif; ?>
+  <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="paypal">
+    <label class="field"><?= te('PayPal account email') ?><input name="paypal_email" type="email" maxlength="254" value="<?= e($user['paypal_email']) ?>"></label>
+    <p class="field-hint"><?= te('Enter your primary PayPal email. Clear it to pause ticket sales.') ?></p>
+    <button class="button ghost"><?= te('Save') ?></button>
+  </form>
+  <?php endif; ?>
 </section>
 
 <section class="block" id="password">

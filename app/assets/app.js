@@ -246,6 +246,8 @@ document.querySelectorAll('.step-drop').forEach((zone) => {
       h += '<span class="pv-btn">' + esc(el('button').value || T.tContinue) + '</span>';
     } else if (t === 'poll') {
       el('poll_options').value.split('\n').map((o) => o.trim()).filter(Boolean).slice(0, 8).forEach((o) => { h += '<span class="pv-opt">' + esc(o) + '</span>'; });
+    } else if (t === 'ticket') {
+      h += '<span class="pv-btn">PayPal · ' + esc(el('ticket_price').value || '0.00') + ' EUR</span>';
     } else if (t === 'info') {
       h += '<span class="pv-btn">' + esc(el('button_label').value || T.tOpen) + '</span>';
     } else if (t === 'page') {
@@ -275,6 +277,21 @@ document.querySelectorAll('.step-drop').forEach((zone) => {
     if (f && f.contains(d)) i.disabled = !d.open; // only fields of a form around the card, not of a form inside it
   });
   cards.forEach((d) => { sync(d); d.addEventListener('toggle', () => sync(d)); });
+  const mini = document.getElementById('mini-next');
+  const target = document.getElementById('target_url');
+  if (mini && target) {
+    const syncTarget = () => {
+      const preset = mini.querySelector('input[name=preset]:checked')?.value;
+      const mode = document.getElementById('mini-destination');
+      mode.hidden = !mini.open || !['flyer', 'tickets'].includes(preset);
+      target.disabled = !mode.hidden && mode.querySelector('input').checked;
+      target.closest('.field').hidden = target.disabled;
+    };
+    mini.addEventListener('toggle', syncTarget);
+    mini.addEventListener('change', syncTarget);
+    document.getElementById('mini-destination').addEventListener('change', syncTarget);
+    syncTarget();
+  }
   // a link to #style (or a save that returns to it) opens that card
   const openHash = () => {
     const d = location.hash && document.getElementById(location.hash.slice(1));

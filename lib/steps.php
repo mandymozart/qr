@@ -13,7 +13,7 @@ declare(strict_types=1);
  * Only codes in an account can have a step (they collect personal data, so there must be an accountable owner).
  */
 
-const STEP_TYPES = ['page', 'form', 'poll', 'info'];
+const STEP_TYPES = ['page', 'form', 'poll', 'info', 'ticket'];
 const STEP_MAX_LINKS = 5;
 const STEP_FIELD_TYPES = ['text', 'email', 'tel', 'number', 'textarea', 'select', 'checkbox', 'photo', 'file'];
 const STEP_MAX_FIELDS = 12;
@@ -63,8 +63,8 @@ function step_presets(): array
 
 All infos and tickets below."), 'required' => 0,
             'config' => ['links' => [['label' => t('Tickets'), 'url' => 'https://'], ['label' => 'Instagram', 'url' => 'https://instagram.com/']]]],
-        'tickets' => ['label' => t('Tickets'), 'hint' => t('Send people to your ticket shop.'), 'type' => 'info', 'title' => t('Get your ticket'), 'intro' => t('Tickets are limited. Grab yours before the show sells out.'), 'required' => 0,
-            'config' => ['button_label' => t('Buy ticket'), 'button_url' => 'https://']],
+        'tickets' => ['label' => t('Tickets'), 'hint' => t('Sell a ticket with PayPal.'), 'type' => 'ticket', 'title' => t('Get your ticket'), 'intro' => t('Tickets are limited. Grab yours before the show sells out.'), 'required' => 0,
+            'config' => []],
     ];
 }
 
@@ -90,6 +90,10 @@ function step_from_post(): array
         }
         if (!$fields) $errors[] = t('Add at least one field.');
         $config = ['fields' => $fields, 'button' => mb_substr(post('button') ?: t('Continue'), 0, 40), 'privacy_url' => valid_url(post('privacy_url')) ? post('privacy_url') : ''];
+    } elseif ($type === 'ticket') {
+        $price = post('ticket_price');
+        if (!preg_match('/^[0-9]{1,6}(?:[.][0-9]{1,2})?$/D', $price) || (float)$price <= 0) $errors[] = t('Enter a positive ticket price in EUR.');
+        $config = ['price' => number_format((float)$price, 2, '.', '')];
     } elseif ($type === 'poll') {
         $opts = array_values(array_filter(array_map(fn($o) => mb_substr(trim($o), 0, 80), preg_split('~\R~', post('poll_options')))));
         if (count($opts) < 2) $errors[] = t('A poll needs at least two options (one per line).');
@@ -257,5 +261,5 @@ function step_rate_limited(array $step, string $visitor): bool
 /** Human-readable label of a step type for owners. */
 function step_type_label(string $type): string
 {
-    return match ($type) { 'page' => t('Page / flyer'), 'form' => t('Form'), 'poll' => t('Poll'), default => t('Info + button') };
+    return match ($type) { 'ticket' => t('Sell ticket'), 'page' => t('Page / flyer'), 'form' => t('Form'), 'poll' => t('Poll'), default => t('Info + button') };
 }

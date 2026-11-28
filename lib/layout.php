@@ -15,6 +15,7 @@ function nav_items(array $user): array
     $items = [
         'codes' => ['/app/', t('Codes'), t('All your QR links')],
         'campaigns' => ['/app/campaigns.php', t('Campaigns'), t('Groups & bulk codes')],
+        'orders' => ['/app/orders.php', t('Orders'), t('Ticket sales')],
         'stats' => ['/app/stats.php', t('Stats'), t('Scans over time')],
     ];
     if ($user['role'] === 'admin') {
@@ -93,7 +94,7 @@ function page_foot(): void
     ?>
   </main>
 <?php if ($user): ?></div><div class="fade-bottom"></div><?php endif; ?>
-<script src="/app/assets/app.js?v=12"></script>
+<script src="/app/assets/app.js?v=13"></script>
 </body>
 </html>
 <?php

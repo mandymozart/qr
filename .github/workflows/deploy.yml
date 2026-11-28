@@ -36,6 +36,8 @@ jobs:
           ADMIN_USER: ${{ secrets.ADMIN_USER }}
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
           MAIL_FROM: ${{ vars.MAIL_FROM }}
+          PAYPAL_CLIENT_ID: ${{ secrets.PAYPAL_CLIENT_ID }}
+          PAYPAL_CLIENT_SECRET: ${{ secrets.PAYPAL_CLIENT_SECRET }}
           SMTP_HOST: ${{ vars.SMTP_HOST }}
           SMTP_PORT: ${{ vars.SMTP_PORT }}
           SMTP_USER: ${{ vars.SMTP_USER }}
@@ -43,7 +45,7 @@ jobs:
         run: |
           php -r '
             $keys = ["base_url","db_host","db_name","db_user","db_pass","admin_user","admin_password",
-                     "mail_from","smtp_host","smtp_port","smtp_user","smtp_pass"];
+                     "paypal_client_id","paypal_client_secret","mail_from","smtp_host","smtp_port","smtp_user","smtp_pass"];
             $c = [];
             foreach ($keys as $k) { $c[$k] = (string) getenv(strtoupper($k)); }
             file_put_contents("lib/config.php", "<?php\nreturn " . var_export($c, true) . ";\n");

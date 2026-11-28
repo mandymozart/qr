@@ -206,6 +206,10 @@ page_head(t('Mini-app') . ' · ' . $link['title'], 'codes');
     <div class="field check"><label><input type="checkbox" name="show_results" value="1"<?= !empty($cfg['show_results']) || !$form ? ' checked' : '' ?>> <?= te('Show the results after voting') ?></label></div>
   </div>
 
+  <div class="type-panel" data-type="ticket">
+    <p><a href="/app/account.php#paypal"><?= te('PayPal account') ?></a> · <?= e($user['paypal_email'] ?: t('Set up PayPal to start selling.')) ?></p>
+    <label class="field"><?= te('Ticket price (EUR)') ?><input name="ticket_price" value="<?= e($cfg['price'] ?? '') ?>" inputmode="decimal" placeholder="10.00"></label>
+  </div>
   <div class="type-panel" data-type="info">
     <div class="form-grid">
       <div class="field"><label for="st-bl"><?= te('Button text') ?></label><input id="st-bl" name="button_label" value="<?= e($cfg['button_label'] ?? '') ?>" placeholder="<?= te('Buy ticket') ?>"></div>
@@ -237,7 +241,9 @@ page_head(t('Mini-app') . ' · ' . $link['title'], 'codes');
 <?php if ($step): ?>
 <div class="step-side" id="responses">
   <h3><?= te('Responses') ?> <span class="badge"><?= $total ?></span></h3>
-  <?php if ($step['type'] === 'page' || $step['type'] === 'info'): ?>
+  <?php if ($step['type'] === 'ticket'): ?>
+    <a href="/app/orders.php"><?= te('Orders') ?></a>
+  <?php elseif ($step['type'] === 'page' || $step['type'] === 'info'): ?>
     <p class="hint"><?= te('This type has no answers. Its visits are counted in the code stats.') ?></p>
   <?php elseif ($step['type'] === 'poll'): [$counts, $sum] = step_poll_results($step); ?>
     <div class="poll-results">

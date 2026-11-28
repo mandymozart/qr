@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Creates tables on first run and seeds the bootstrap admin (ADMIN_USER).
  * Cheap check on every request: one query against a 1-row table.
  */
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 9;
 
 function migrate(PDO $pdo): void
 {
@@ -167,6 +167,8 @@ function migrate(PDO $pdo): void
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     }
 
+    $pdo->exec("ALTER TABLE users ADD COLUMN IF NOT EXISTS paypal_email VARCHAR(254) NULL");
+    migrate_ticket_orders($pdo);
     $pdo->exec('DELETE FROM schema_version');
     $pdo->exec('INSERT INTO schema_version (version) VALUES (' . SCHEMA_VERSION . ')');
 }
@@ -174,6 +176,7 @@ function migrate(PDO $pdo): void
 /** Local-dev schema for SQLite (same tables, SQLite types). */
 function migrate_sqlite(PDO $pdo): void
 {
+    migrate_ticket_orders($pdo);
     $apiTables = function () use ($pdo) {
         $pdo->exec("CREATE TABLE IF NOT EXISTS api_keys (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             name TEXT NOT NULL DEFAULT '', prefix TEXT NOT NULL, key_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')), last_used_at TEXT NULL)");
@@ -191,14 +194,14 @@ function migrate_sqlite(PDO $pdo): void
         try { $pdo->exec('ALTER TABLE links ADD COLUMN style TEXT NULL'); } catch (PDOException) {} // dev DBs from before v5
         $stepTables();
         $apiTables();
-        foreach (["ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'", 'ALTER TABLE users ADD COLUMN pro_requested_at TEXT NULL'] as $sql) {
+        foreach (["ALTER TABLE users ADD COLUMN paypal_email TEXT NULL", "ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'", 'ALTER TABLE users ADD COLUMN pro_requested_at TEXT NULL'] as $sql) {
             try { $pdo->exec($sql); } catch (PDOException) {}
         }
         return;
     }
     $now = "DEFAULT (datetime('now','localtime'))";
     $pdo->exec("CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL UNIQUE COLLATE NOCASE,
-        name TEXT NOT NULL DEFAULT '', role TEXT NOT NULL DEFAULT 'user', status TEXT NOT NULL DEFAULT 'active',
+        paypal_email TEXT NULL, name TEXT NOT NULL DEFAULT '', role TEXT NOT NULL DEFAULT 'user', status TEXT NOT NULL DEFAULT 'active',
         password_hash TEXT NULL, token_hash TEXT NULL, token_expires_at TEXT NULL, token_created_at TEXT NULL,
         last_login_at TEXT NULL, created_at TEXT NOT NULL $now, plan TEXT NOT NULL DEFAULT 'free', pro_requested_at TEXT NULL)");
     $pdo->exec("CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at TEXT NOT NULL, impersonator_id INTEGER NULL)");
@@ -216,4 +219,16 @@ function migrate_sqlite(PDO $pdo): void
     $pdo->exec("CREATE INDEX link_time ON hits (link_id, created_at)");
     $st = $pdo->prepare("INSERT INTO users (email, name, role) VALUES (?, 'Admin', 'admin')");
     $st->execute([(string) config('admin_user', 'admin')]);
+}
+
+function migrate_ticket_orders(PDO $pdo): void
+{
+    $pdo->exec("CREATE TABLE IF NOT EXISTS ticket_orders (
+        number CHAR(32) PRIMARY KEY, user_id INT UNSIGNED NOT NULL,
+        title VARCHAR(190) NOT NULL, price VARCHAR(10) NOT NULL,
+        recipient VARCHAR(254) NOT NULL, buyer VARCHAR(254),
+        txn VARCHAR(64) UNIQUE, paid_at DATETIME,
+        buyer_sent INT NOT NULL DEFAULT 0, seller_sent INT NOT NULL DEFAULT 0,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )");
 }
