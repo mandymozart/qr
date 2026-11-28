@@ -1,6 +1,9 @@
 <?php
 // German: logged-in app (codes, campaigns, stats). English → German.
 return [
+    'Optional. Leave empty if the mini-app is the destination.' => 'Optional. Leer lassen, wenn die Mini-App das Ziel ist.',
+    'Set up mini-app' => 'Mini-App einrichten',
+    'Save and open mini-app' => 'Speichern und Mini-App öffnen',
     // Shared
     'Not found' => 'Nicht gefunden',
     'Codes' => 'Codes',

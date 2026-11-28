@@ -49,6 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // side cards on a new code: a picked mini-app preset continues in the mini-app editor, "style it" opens the style card
         $presetKey = post('preset');
         if ($presetKey !== '' && isset(step_presets()[$presetKey]) && !step_for_link($id)) redirect('/app/step.php?id=' . $id . '&preset=' . rawurlencode($presetKey));
+        if (post('open_mini') === '1') redirect('/app/step.php?id=' . $id);
         // no target and no mini-app yet: go set up the hosted page right away
         if ($data['target_url'] === '' && !step_for_link($id)) redirect('/app/step.php?id=' . $id . '&preset=flyer');
         redirect('/app/code.php?id=' . $id . (post('style_next') ? '#style' : ''));
@@ -76,7 +77,13 @@ page_head($link ? t('Edit code') : t('New code'), 'codes');
     <label id="mini-destination" hidden><input type="checkbox" name="mini_only" value="1"<?= post('mini_only') ? ' checked' : '' ?>> <?= te('Use the minisite as the final destination') ?></label>
   <?php endif; ?>
   <div class="field"><label for="target_url"><?= te('Target URL') ?></label>
-    <input id="target_url" name="target_url" type="url" value="<?= e($data['target_url']) ?>"><?= err($errors, 'target_url') ?: '<div class="field-hint">' . te('Leave empty to host a small page or flyer instead (set it up as a mini-app after saving).') . '</div>' ?></div>
+    <input id="target_url" name="target_url" type="url" value="<?= e($data['target_url']) ?>"><?= err($errors, 'target_url') ?>
+    <div class="field-hint"><?= te('Optional. Leave empty if the mini-app is the destination.') ?></div>
+  </div>
+  <div>
+    <?php if ($link): ?><a id="mini-direct" href="/app/step.php?id=<?= $id ?>"><?= step_for_link($id) ? te('Edit mini-app') : te('Set up mini-app') ?> →</a><?php endif; ?>
+    <button type="button" id="mini-save-open" class="button small ghost" hidden><?= te('Save and open mini-app') ?> →</button>
+  </div>
 
   <details class="more-options"<?= $moreOpen ? ' open' : '' ?>>
     <summary><?= te('More options') ?> <small><?= te('short code, campaign, placement, UTM') ?></small></summary>
@@ -96,6 +103,7 @@ page_head($link ? t('Edit code') : t('New code'), 'codes');
 
   <div class="form-actions" style="justify-content:flex-start">
     <button class="button"><?= $link ? te('Save') : te('Create code') ?></button>
+    <button hidden id="mini-submitter" name="open_mini" value="1"></button>
     <a class="button ghost" href="<?= $link ? '/app/code.php?id=' . $link['id'] : '/app/' ?>"><?= te('Cancel') ?></a>
   </div>
 
@@ -110,4 +118,23 @@ page_head($link ? t('Edit code') : t('New code'), 'codes');
   <?php endif; ?>
 </form>
 </div>
+<script>
+(() => {
+  const form = document.getElementById('edit-form');
+  const direct = document.getElementById('mini-direct');
+  const save = document.getElementById('mini-save-open');
+  const values = () => new URLSearchParams(new FormData(form)).toString();
+  const original = values();
+  const sync = () => {
+    const needsSave = !direct || <?= $errors ? 'true' : 'false' ?> || values() !== original;
+    if (direct) direct.hidden = needsSave;
+    save.hidden = !needsSave;
+  };
+  form.addEventListener('input', sync);
+  form.addEventListener('change', sync);
+  window.addEventListener('pageshow', sync);
+  save.addEventListener('click', () => form.requestSubmit(document.getElementById('mini-submitter')));
+  sync();
+})();
+</script>
 <?php page_foot();
