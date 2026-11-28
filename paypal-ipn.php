@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/lib/app.php';
 require_once __DIR__ . '/lib/admissions.php';
+require_once __DIR__ . '/lib/ticket-mail.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); exit; }
 $raw = file_get_contents('php://input', false, null, 0, 65537);
@@ -39,26 +40,7 @@ foreach (['buyer', 'seller'] as $role) {
     $claimed = q("UPDATE ticket_orders SET $flag = 1 WHERE number = ? AND txn = ? AND $flag = 0",
         [$number, post('txn_id')])->rowCount();
     if ($claimed) {
-        $address = $role === 'buyer' ? post('payer_email') :
-            q('SELECT email FROM users WHERE id = ?', [$order['user_id']])->fetchColumn();
-        $subject = ($role === 'buyer' ? t('Ticket purchase confirmed') : t('Ticket sold')) . ' · ' . $code;
-        $body = $subject . "\n" . $order['title'] . "\n" . $order['price'] . ' EUR';
-        $attachment = null;
-        try {
-            if ($role === 'buyer') {
-                require_once __DIR__ . '/lib/ticket-exports.php';
-                $attachment = ['filename' => $code . '.pdf', 'content' => archived_ticket_pdf(ticket_receipt_order($number), $code)];
-                $body .= "\n\n" . t('Your ticket PDF is attached. Open your confirmation page to view or download it again.')
-                    . "\n" . base_url() . '/ticket-receipt.php?n=' . $number;
-            } else {
-                $body .= "\n\n" . t('Orders') . "\n" . base_url() . '/app/orders.php';
-            }
-            $sent = send_mail($address, $subject, $body, $attachment) === null;
-        } catch (Throwable $error) {
-            error_log('Ticket confirmation failed: ' . $error->getMessage());
-            $sent = false;
-        }
-        if (!$sent) {
+        if (!send_ticket_confirmation(ticket_receipt_order($number), $code, $role)) {
             db()->rollBack();
             http_response_code(503);
             continue;

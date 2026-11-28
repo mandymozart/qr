@@ -8,7 +8,21 @@ $linkId = max(0, int_param('link'));
 $campaignId = max(0, int_param('campaign'));
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     check_csrf();
-    [$type, $message] = check_in_ticket($uid, post('ticket'), $linkId, $campaignId);
+    if (isset($_POST['resend'])) {
+        require_once __DIR__ . '/../lib/ticket-mail.php';
+        $role = post('resend');
+        $order = ticket_receipt_order(post('number'));
+        if (!in_array($role, ['buyer', 'seller'], true) || !$order || (int)$order['user_id'] !== $uid || !$order['paid_at']) {
+            http_response_code(404);
+            exit;
+        }
+        $sent = send_ticket_confirmation($order, ticket_code($order['number']), $role);
+        if ($sent) q("UPDATE ticket_orders SET {$role}_sent = 1 WHERE number = ?", [$order['number']]);
+        $type = $sent ? 'ok' : 'err';
+        $message = $sent ? t('Email accepted for sending.') : t('Email could not be sent.');
+    } else {
+        [$type, $message] = check_in_ticket($uid, post('ticket'), $linkId, $campaignId);
+    }
     flash($message, $type);
     redirect('/app/orders.php?' . http_build_query(array_filter(['link' => $linkId, 'campaign' => $campaignId])));
 }
@@ -53,7 +67,15 @@ page_head(t('Orders'), 'orders');
   <tbody><?php do { $code = $order['code'] ?? ticket_code($order['number']); ?><tr>
     <td><a href="/ticket-receipt.php?n=<?= e($order['number']) ?>"><?= e($code) ?></a></td><td><?= e($order['title']) ?><?php if ($order['holder']): ?><br><?= te('Ticket holder') ?> · <?= e($order['holder']) ?><?php endif; ?></td>
     <td><?php if ($order['source_id']): ?><a href="/app/code.php?id=<?= (int)$order['source_id'] ?>"><?= e($order['source_title'] . ' · ' . $order['source_code']) ?></a><?php else: ?><?= e($order['source_code'] ?? t('Unknown')) ?><?php endif; ?></td>
-    <td><?= e($order['campaign_name'] ?? '—') ?></td><td><?= e($order['buyer']) ?></td><td><?= e($order['price']) ?></td><td><?= e($order['paid_at']) ?></td>
+    <td><?= e($order['campaign_name'] ?? '—') ?></td><td><?= e($order['buyer']) ?>
+      <details><summary><?= te('Confirmation emails') ?></summary>
+        <form method="post"><?= csrf_field() ?><input type="hidden" name="number" value="<?= e($order['number']) ?>">
+          <?php foreach (['buyer' => $order['buyer'], 'seller' => $user['email']] as $role => $address): ?>
+            <p><?= e($address) ?> · <?= $order[$role . '_sent'] ? te('Accepted for sending') : te('No successful send recorded') ?><br>
+            <button class="button small ghost" name="resend" value="<?= $role ?>"><?= $role === 'buyer' ? te('Resend buyer ticket') : te('Resend seller notice') ?></button></p>
+          <?php endforeach; ?>
+        </form>
+      </details></td><td><?= e($order['price']) ?></td><td><?= e($order['paid_at']) ?></td>
     <td><?php if ($order['checked_in_at']): ?><?= te('Checked in') ?> · <?= e($order['checked_in_at']) ?>
     <?php else: ?><form method="post"><?= csrf_field() ?><button class="button small ghost" name="ticket" value="<?= e($code) ?>"><?= te('Check in') ?></button></form><?php endif; ?></td>
   </tr><?php } while ($order = $orders->fetch()); ?></tbody>

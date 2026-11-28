@@ -1,5 +1,12 @@
 <?php
 return [
+    'Confirmation emails' => 'Bestätigungsmails',
+    'Accepted for sending' => 'Zum Versand angenommen',
+    'No successful send recorded' => 'Kein erfolgreicher Versand erfasst',
+    'Email accepted for sending.' => 'E-Mail zum Versand angenommen.',
+    'Email could not be sent.' => 'E-Mail konnte nicht versendet werden.',
+    'Resend buyer ticket' => 'Ticket erneut senden',
+    'Resend seller notice' => 'Verkaufsmeldung erneut senden',
     'Your ticket PDF is attached. Open your confirmation page to view or download it again.' => 'Dein Ticket ist als PDF angehängt. Auf deiner Bestätigungsseite kannst du es jederzeit ansehen oder erneut herunterladen.',
     'Seller details' => 'Verkäuferangaben',
     'Add your seller name, address and contact email before selling.' => 'Hinterlege vor dem Verkauf deinen Namen, deine Anschrift und deine Kontakt-E-Mail.',
