@@ -71,8 +71,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($action === 'save') {
         [$new, $errors] = step_from_post();
-        if ($new['type'] !== 'page' && trim((string) $link['target_url']) === '' && $new['type'] !== 'info') {
-            // a form/poll without a target simply ends on a thank-you note; that's fine
+        if ($new['type'] === 'ticket' && !$user['paypal_email']) {
+            $errors[] = t('Set up your PayPal account before adding a ticket.');
         }
         if (!$errors) {
             if ($new['type'] === 'page') {
@@ -206,8 +206,10 @@ page_head(t('Mini-app') . ' · ' . $link['title'], 'codes');
     <div class="field check"><label><input type="checkbox" name="show_results" value="1"<?= !empty($cfg['show_results']) || !$form ? ' checked' : '' ?>> <?= te('Show the results after voting') ?></label></div>
   </div>
 
-  <div class="type-panel" data-type="ticket">
-    <p><a href="/app/account.php#paypal"><?= te('PayPal account') ?></a> · <?= e($user['paypal_email'] ?: t('Set up PayPal to start selling.')) ?></p>
+  <div class="type-panel" data-type="ticket" data-paypal-ready="<?= $user['paypal_email'] ? '1' : '0' ?>">
+    <p><?= $user['paypal_email'] ? te('Payments go to') . ' ' . e($user['paypal_email']) : te('Set up your PayPal account before adding a ticket.') ?></p>
+    <p><a class="button small ghost" href="/app/account.php#paypal"><?= $user['paypal_email'] ? te('Manage PayPal account') : te('Set up PayPal') ?></a>
+      <a class="button small ghost" href="/app/orders.php"><?= te('Manage orders') ?></a></p>
     <label class="field"><?= te('Ticket price (EUR)') ?><input name="ticket_price" value="<?= e($cfg['price'] ?? '') ?>" inputmode="decimal" placeholder="10.00"></label>
   </div>
   <div class="type-panel" data-type="info">
@@ -215,7 +217,8 @@ page_head(t('Mini-app') . ' · ' . $link['title'], 'codes');
       <div class="field"><label for="st-bl"><?= te('Button text') ?></label><input id="st-bl" name="button_label" value="<?= e($cfg['button_label'] ?? '') ?>" placeholder="<?= te('Buy ticket') ?>"></div>
       <div class="field"><label for="st-bu"><?= te('Button link') ?></label><input id="st-bu" name="button_url" value="<?= e($cfg['button_url'] ?? 'https://') ?>"></div>
     </div>
-    <p class="field-hint"><?= te('Tip: paste your ticket shop or a Stripe payment link here.') ?></p>
+    <p class="field-hint"><?= te('To sell tickets here, set up PayPal and select Sell ticket.') ?>
+      <a href="/app/account.php#paypal"><?= te('Set up PayPal') ?></a> · <a href="/app/orders.php"><?= te('Manage orders') ?></a></p>
   </div>
 
   <div class="field check"><label><input type="checkbox" name="required" value="1"<?= !empty($form['required']) ? ' checked' : '' ?>> <?= te('Required: people cannot skip to the target') ?></label></div>
@@ -223,7 +226,7 @@ page_head(t('Mini-app') . ' · ' . $link['title'], 'codes');
   <?php if (trim((string) $link['target_url']) === ''): ?><p class="field-hint"><?= te('This code has no target, so the mini-app is the final page.') ?></p><?php endif; ?>
 
   <div class="form-actions" style="justify-content:flex-start">
-    <button class="button"><?= $step ? te('Save mini-app') : te('Create mini-app') ?></button>
+    <button class="button" id="save-mini-app"><?= $step ? te('Save mini-app') : te('Create mini-app') ?></button>
   </div>
 </form>
 </div>

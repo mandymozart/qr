@@ -1,6 +1,12 @@
 <?php
 // German: mini-apps (public step page, editor, presets) and the free/pro plan. English → German.
 return [
+    'Set up your PayPal account before adding a ticket.' => 'Richte zuerst dein PayPal-Konto ein, bevor du ein Ticket anlegst.',
+    'Payments go to' => 'Zahlungen gehen an',
+    'Manage PayPal account' => 'PayPal-Konto verwalten',
+    'Set up PayPal' => 'PayPal einrichten',
+    'Manage orders' => 'Bestellungen verwalten',
+    'To sell tickets here, set up PayPal and select Sell ticket.' => 'Um hier Tickets zu verkaufen, richte PayPal ein und wähle „Ticket verkaufen“.',
     'Use the minisite as the final destination' => 'Die Miniseite als Endziel verwenden',
     'PayPal account' => 'PayPal-Konto',
     'Set up PayPal to start selling.' => 'Richte PayPal ein, um Tickets zu verkaufen.',

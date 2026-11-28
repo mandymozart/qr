@@ -94,7 +94,7 @@ function page_foot(): void
     ?>
   </main>
 <?php if ($user): ?></div><div class="fade-bottom"></div><?php endif; ?>
-<script src="/app/assets/app.js?v=13"></script>
+<script src="/app/assets/app.js?v=14"></script>
 </body>
 </html>
 <?php

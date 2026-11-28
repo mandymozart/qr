@@ -150,6 +150,8 @@ document.querySelectorAll('.step-drop').forEach((zone) => {
   const showType = () => {
     const t = (form.querySelector('input[name=type]:checked') || {}).value;
     panels.forEach((p) => { p.hidden = p.dataset.type !== t; });
+    document.getElementById('save-mini-app').disabled =
+      t === 'ticket' && form.querySelector('[data-paypal-ready]').dataset.paypalReady === '0';
   };
   const renumber = () => rows.querySelectorAll('.field-row').forEach((row, i) => {
     row.querySelectorAll('[name]').forEach((el) => { el.name = el.name.replace(/fields\[\d+\]/, 'fields[' + i + ']'); });
