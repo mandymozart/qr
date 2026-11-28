@@ -32,7 +32,7 @@ if (isset($_GET['img'])) {
 
 // No step and no target: nothing to show yet
 if (!$step && $target === '') {
-    public_head(t('Coming soon') . ' · qr');
+    public_head(t('Coming soon') . ' · qr', 'minisite');
     ?>
     <section class="hero">
       <span class="entity-type"><?= te('Coming soon') ?></span>
@@ -40,7 +40,7 @@ if (!$step && $target === '') {
       <p class="entity-description"><?= te('The owner of this code has not set up its page yet. Check back later.') ?></p>
     </section>
     <?php
-    public_foot();
+    public_foot(true);
     exit;
 }
 if (!$step) redirect($target);
@@ -51,23 +51,44 @@ unset($ip);
 $errors = [];
 $old = [];
 $showResults = false;
+$seller = $step['type'] === 'ticket' ? json_decode((string)q('SELECT profile FROM seller_billing WHERE user_id = ?', [$link['user_id']])->fetchColumn(), true) : null;
+$canInvoice = $seller && $seller['vat_mode'] !== 'private' && !empty($step['config']['offer_invoice']) && !empty($step['config']['service_date']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = post('action');
     if ($step['type'] === 'ticket' && $action === 'buy') {
         check_csrf();
-        if (!$link['paypal_email']) redirect($self);
-        $number = bin2hex(random_bytes(16));
-        $cfg = $step['config'];
-        q('INSERT INTO ticket_orders (number,user_id,title,price,recipient) VALUES (?,?,?,?,?)',
-            [$number, $link['user_id'], $step['title'], $cfg['price'], $link['paypal_email']]);
-        $paypal = config('paypal_sandbox') ? 'www.sandbox.paypal.com' : 'www.paypal.com';
-        redirect('https://' . $paypal . '/cgi-bin/webscr?' . http_build_query([
-            'cmd' => '_xclick', 'business' => $link['paypal_email'], 'item_name' => $step['title'],
-            'amount' => $cfg['price'], 'currency_code' => 'EUR', 'invoice' => $number, 'no_shipping' => 1,
-            'notify_url' => base_url() . '/paypal-ipn.php', 'return' => base_url() . '/ticket-receipt.php?n=' . $number,
-            'cancel_return' => base_url() . $self, 'rm' => 1,
-        ]));
+        if (!$link['paypal_email'] || !$seller) redirect($self);
+        $holder = post('holder');
+        $invoiceTo = null;
+        if (isset($_POST['request_invoice'])) {
+            $invoiceTo = ['name'=>post('billing_name'), 'address'=>post('billing_address'), 'uid'=>post('buyer_uid')];
+            if (!$canInvoice || !$invoiceTo['name'] || !$invoiceTo['address'] || mb_strlen($invoiceTo['name']) > 160
+                || mb_strlen($invoiceTo['address']) > 400 || mb_strlen($invoiceTo['uid']) > 40
+                || (isset($_POST['business_buyer']) && (float)$step['config']['price'] > 10000 && !$invoiceTo['uid'])) {
+                $errors['_'] = t('Complete your invoice details.');
+            }
+        }
+        if (mb_strlen($holder) > 160) $errors['_'] = t('Ticket holder name is too long.');
+        if (!$errors) {
+            $number = bin2hex(random_bytes(16));
+            $cfg = $step['config'];
+            require_once __DIR__ . '/lib/admissions.php';
+            db()->beginTransaction();
+            q('INSERT INTO ticket_orders (number,user_id,title,price,recipient) VALUES (?,?,?,?,?)',
+                [$number, $link['user_id'], $step['title'], $cfg['price'], $link['paypal_email']]);
+            ticket_code($number, (int)$link['id']);
+            q('INSERT INTO ticket_sale_details (order_number,holder,service_date,profile,invoice_to) VALUES (?,?,?,?,?)',
+                [$number, $holder, ($cfg['service_date'] ?? '') ?: null, json_encode($seller, JSON_THROW_ON_ERROR), $invoiceTo ? json_encode($invoiceTo, JSON_THROW_ON_ERROR) : null]);
+            db()->commit();
+            $paypal = config('paypal_sandbox') ? 'www.sandbox.paypal.com' : 'www.paypal.com';
+            redirect('https://' . $paypal . '/cgi-bin/webscr?' . http_build_query([
+                'cmd' => '_xclick', 'business' => $link['paypal_email'], 'item_name' => $step['title'],
+                'amount' => $cfg['price'], 'currency_code' => 'EUR', 'invoice' => $number, 'no_shipping' => 1,
+                'notify_url' => base_url() . '/paypal-ipn.php', 'return' => base_url() . '/ticket-receipt.php?n=' . $number,
+                'cancel_return' => base_url() . $self, 'rm' => 1,
+            ]));
+        }
     }
     if ($action === 'skip' && !$step['required'] && $target !== '') redirect($target);
     if (post('website') !== '') redirect($target ?: $self); // honeypot
@@ -96,7 +117,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $cfg = $step['config'];
-public_head($step['title'] . ' · qr');
+public_head($step['title'] . ' · qr', 'minisite');
 $intro = trim((string) $step['intro']);
 ?>
 <section class="step-page">
@@ -116,8 +137,18 @@ $intro = trim((string) $step['intro']);
     </div>
 
   <?php elseif ($step['type'] === 'ticket'): ?>
-    <?php if (!$link['paypal_email']): ?><p><?= te('Ticket sales are currently unavailable.') ?></p><?php else: ?>
-    <form method="post"><?= csrf_field() ?><button class="button" name="action" value="buy"><?= te('Buy ticket') ?> · <?= e($cfg['price']) ?> EUR · PayPal</button></form>
+    <?php if (!$link['paypal_email'] || !$seller): ?><p><?= te('Ticket sales are currently unavailable.') ?></p><?php else: ?>
+    <?php $label = trim((string)($cfg['ticket_label'] ?? '')); ?>
+    <form method="post" class="step-form"><?= csrf_field() ?>
+      <label class="field"><?= te('Ticket holder name (optional)') ?><input name="holder" maxlength="160" value="<?= e(post('holder')) ?>"></label>
+      <?php if ($canInvoice): ?><details<?= isset($_POST['request_invoice']) ? ' open' : '' ?>><summary><?= te('Invoice (optional)') ?></summary>
+        <label><input type="checkbox" name="request_invoice" value="1"<?= isset($_POST['request_invoice']) ? ' checked' : '' ?>> <?= te('Request an invoice') ?></label>
+        <label class="field"><?= te('Billing name or company') ?><input name="billing_name" maxlength="160" value="<?= e(post('billing_name')) ?>"></label>
+        <label class="field"><?= te('Full postal address') ?><textarea name="billing_address" maxlength="400"><?= e(post('billing_address')) ?></textarea></label>
+        <?php if ((float)$cfg['price'] > 10000): ?><label><input type="checkbox" name="business_buyer"<?= isset($_POST['business_buyer']) ? ' checked' : '' ?>> <?= te('Buying for a business') ?></label><?php endif; ?>
+        <label class="field"><?= te('Buyer VAT ID (if applicable)') ?><input name="buyer_uid" maxlength="40" value="<?= e(post('buyer_uid')) ?>"></label>
+      </details><?php endif; ?>
+      <button class="button" name="action" value="buy"><?= e($label === '' ? t('Single Ticket') : $label) ?> · <?= e(number_format((float)$cfg['price'], 2, lang() === 'de' ? ',' : '.', '')) ?> €</button></form>
     <?php endif; ?>
   <?php elseif ($step['type'] === 'info'): ?>
     <div class="step-links">
@@ -194,4 +225,4 @@ $intro = trim((string) $step['intro']);
       <button class="linklike"><?= te('Skip and continue') ?> →</button></form>
   <?php endif; ?>
 </section>
-<?php public_foot();
+<?php public_foot(true);

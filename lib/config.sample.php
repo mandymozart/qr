@@ -15,4 +15,8 @@ return [
     'smtp_port'      => 587,
     'smtp_user'      => '',
     'smtp_pass'      => '',
+    // Optional production wallet settings. Use secrets for the JSON credential values.
+    'wallet_google_issuer' => '', // Google Wallet issuer ID
+    'wallet_google_service_account' => '', // JSON key for a service account authorized by the issuer
+    'wallet_apple' => '', // JSON: pass_type, team_id, p12 (base64), password, wwdr_pem (intermediate certificate)
 ];

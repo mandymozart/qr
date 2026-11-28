@@ -25,6 +25,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($data['target_url'] === 'https://' || $data['target_url'] === 'http://') $data['target_url'] = '';
     if ($data['target_url'] !== '' && !valid_url($data['target_url'])) $errors['target_url'] = t('Needs to be a full http(s):// URL.');
     if ($data['campaign_id'] && !find_campaign($data['campaign_id'], $user)) $data['campaign_id'] = null;
+    $newCampaign = $link ? post('new_campaign') : '';
+    if (mb_strlen($newCampaign) > 160) $errors['campaign_id'] = t('Campaign name is too long.');
 
     if ($data['code'] === '') {
         $data['code'] = $link['code'] ?? unique_code();
@@ -36,8 +38,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!$errors) {
         if ($link) {
+            if ($newCampaign !== '') {
+                db()->beginTransaction();
+                q('INSERT INTO campaigns (user_id, name) VALUES (?, ?)', [$user['id'], $newCampaign]);
+                $data['campaign_id'] = (int)db()->lastInsertId();
+            }
             q('UPDATE links SET title = ?, target_url = ?, code = ?, campaign_id = ?, active = ?, placement = ?, utm = ? WHERE id = ? AND user_id = ?',
                 [$data['title'], $data['target_url'], $data['code'], $data['campaign_id'], $data['active'], $data['placement'], $data['utm'], $id, $user['id']]);
+            if ($newCampaign !== '') db()->commit();
             flash(t('Saved.'));
         } else {
             q('INSERT INTO links (user_id, campaign_id, code, title, target_url, active, placement, utm) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
@@ -68,7 +76,7 @@ page_head($link ? t('Edit code') : t('New code'), 'codes');
 <h2 class="entity-title"><?= $link ? e($link['title']) : te('Create a QR link') ?></h2>
 <p class="entity-description"><?= te('The QR code always points to the short link, so you can change the target later without reprinting.') ?></p>
 
-<?php $moreOpen = isset($errors['code']) || (!$link && $data['campaign_id']); ?>
+<?php $moreOpen = isset($errors['code']) || isset($errors['campaign_id']) || (!$link && $data['campaign_id']); ?>
 <form method="post" class="edit-form" id="edit-form">
   <?= csrf_field() ?>
   <div class="field"><label for="title"><?= te('Name') ?></label>
@@ -92,6 +100,8 @@ page_head($link ? t('Edit code') : t('New code'), 'codes');
         <input id="code" name="code" value="<?= e($data['code']) ?>" placeholder="<?= te('auto') ?>" pattern="[A-Za-z0-9_\-]{2,40}">
         <?= err($errors, 'code') ?: '<div class="field-hint">' . te('Leave empty for a random one. Changing it breaks printed codes.') . '</div>' ?></div>
       <div class="field"><label for="campaign_id"><?= te('Campaign') ?></label><?= campaign_select($user, $data['campaign_id'] ? (int) $data['campaign_id'] : null) ?>
+        <?php if ($link): ?><label for="new-campaign"><?= te('Or create a campaign for this code') ?></label>
+          <input id="new-campaign" name="new_campaign" maxlength="160" value="<?= e(post('new_campaign')) ?>"><?= err($errors, 'campaign_id') ?><?php endif; ?>
         <div class="field-hint"><a href="/app/campaigns.php"><?= te('Manage campaigns') ?></a></div></div>
     </div>
     <div class="field"><label for="placement"><?= te('Placement') ?> <span class="opt"><?= te('(optional)') ?></span></label>

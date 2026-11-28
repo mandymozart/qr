@@ -150,6 +150,9 @@ document.querySelectorAll('.step-drop').forEach((zone) => {
   const showType = () => {
     const t = (form.querySelector('input[name=type]:checked') || {}).value;
     panels.forEach((p) => { p.hidden = p.dataset.type !== t; });
+    el('ticket_price').disabled = el('ticket_skip_url').disabled = t !== 'ticket';
+    el('ticket_price').required = t === 'ticket';
+    document.getElementById('skip-required').hidden = t === 'ticket';
     document.getElementById('save-mini-app').disabled =
       t === 'ticket' && form.querySelector('[data-paypal-ready]').dataset.paypalReady === '0';
   };
@@ -249,13 +252,24 @@ document.querySelectorAll('.step-drop').forEach((zone) => {
     } else if (t === 'poll') {
       el('poll_options').value.split('\n').map((o) => o.trim()).filter(Boolean).slice(0, 8).forEach((o) => { h += '<span class="pv-opt">' + esc(o) + '</span>'; });
     } else if (t === 'ticket') {
-      h += '<span class="pv-btn">PayPal · ' + esc(el('ticket_price').value || '0.00') + ' EUR</span>';
+      const price = el('ticket_price');
+      const amount = price.value && price.validity.valid
+        ? ' · ' + new Intl.NumberFormat(document.documentElement.lang, { style: 'currency', currency: 'EUR' }).format(price.valueAsNumber) : '';
+      h += '<span class="pv-btn">' + esc((el('ticket_label').value.trim() || T.tBuy) + amount) + '</span>';
     } else if (t === 'info') {
       h += '<span class="pv-btn">' + esc(el('button_label').value || T.tOpen) + '</span>';
     } else if (t === 'page') {
       form.querySelectorAll('.link-row').forEach((r) => { const l = r.children[0].value.trim(); if (l) h += '<span class="pv-btn pv-link">' + esc(l) + '</span>'; });
     }
-    if (!form.querySelector('input[name=required]').checked && t !== 'page') h += '<div class="pv-skip">' + esc(T.tSkip) + '</div>';
+    const skipUrl = t === 'ticket' ? el('ticket_skip_url').value.trim() : T.target;
+    const blockSkip = el('ticket_block_skip');
+    blockSkip.disabled = t !== 'ticket' || !skipUrl || !el('ticket_skip_url').validity.valid;
+    if (/^https?:\/\//i.test(skipUrl) && (t === 'ticket' ? !blockSkip.checked : !el('required').checked && ['form', 'poll'].includes(t))) {
+      try {
+        const url = new URL(skipUrl);
+        h += '<a class="pv-skip" target="_blank" rel="noopener noreferrer" href="' + esc(url.href) + '">' + esc(T.tSkip) + '</a>';
+      } catch { /* The destination may be partially typed. */ }
+    }
     pv.innerHTML = h;
   }
   form.addEventListener('input', render);

@@ -9,6 +9,7 @@ require __DIR__ . '/../lib/app.php';
  *   /app/step.php?id=LINK&file=NAME       download an uploaded photo/file
  */
 $user = require_user();
+$sellerProfile = json_decode((string)q('SELECT profile FROM seller_billing WHERE user_id = ?', [$user['id']])->fetchColumn(), true);
 $link = find_link(int_param('id'), $user);
 if (!$link) { http_response_code(404); exit(t('Not found')); }
 $id = (int) $link['id'];
@@ -71,8 +72,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($action === 'save') {
         [$new, $errors] = step_from_post();
-        if ($new['type'] === 'ticket' && !$user['paypal_email']) {
-            $errors[] = t('Set up your PayPal account before adding a ticket.');
+        if ($new['type'] === 'ticket') {
+            if (!$sellerProfile) $errors[] = t('Add your seller name, address and contact email before selling.');
+            if ($new['config']['offer_invoice'] && ($sellerProfile['vat_mode'] ?? 'private') === 'private') $errors[] = t('Complete your business invoice details first.');
+            if (!$user['paypal_email']) $errors[] = t('Set up your PayPal account before adding a ticket.');
+            $skipUrl = post('ticket_skip_url', (string)$link['target_url']);
+            if ($skipUrl !== '' && !valid_url($skipUrl)) $errors[] = t('Needs to be a full http(s):// URL.');
+            $new['required'] = $skipUrl !== '' && isset($_POST['ticket_block_skip']) ? 1 : 0;
         }
         if (!$errors) {
             if ($new['type'] === 'page') {
@@ -85,7 +91,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 step_delete_files((int) $step['id']);
                 q('DELETE FROM responses WHERE step_id = ?', [$step['id']]);
             }
+            if ($new['type'] === 'ticket') {
+                db()->beginTransaction();
+                q('UPDATE links SET target_url = ? WHERE id = ? AND user_id = ?', [$skipUrl, $id, $user['id']]);
+            }
             step_save($id, $new);
+            if ($new['type'] === 'ticket') db()->commit();
             $saved = step_for_link($id);
             // flyer image upload (after save, it needs the step id)
             if ($new['type'] === 'page' && !empty($_FILES['page_image']['name'])) {
@@ -206,11 +217,27 @@ page_head(t('Mini-app') . ' · ' . $link['title'], 'codes');
     <div class="field check"><label><input type="checkbox" name="show_results" value="1"<?= !empty($cfg['show_results']) || !$form ? ' checked' : '' ?>> <?= te('Show the results after voting') ?></label></div>
   </div>
 
-  <div class="type-panel" data-type="ticket" data-paypal-ready="<?= $user['paypal_email'] ? '1' : '0' ?>">
-    <p><?= $user['paypal_email'] ? te('Payments go to') . ' ' . e($user['paypal_email']) : te('Set up your PayPal account before adding a ticket.') ?></p>
-    <p><a class="button small ghost" href="/app/account.php#paypal"><?= $user['paypal_email'] ? te('Manage PayPal account') : te('Set up PayPal') ?></a>
+  <div class="type-panel" data-type="ticket" data-paypal-ready="<?= $user['paypal_email'] && $sellerProfile ? '1' : '0' ?>">
+    <div class="form-grid">
+      <div class="field"><label for="ticket-price"><?= te('Ticket price (EUR)') ?></label>
+        <input id="ticket-price" name="ticket_price" type="number" min="0.01" max="999999.99" step="0.01" inputmode="decimal" autocomplete="off" value="<?= e(post('ticket_price', (string)($cfg['price'] ?? ''))) ?>" placeholder="10.00"></div>
+      <div class="field"><label for="ticket-label"><?= te('Button text (optional)') ?></label>
+        <input id="ticket-label" name="ticket_label" maxlength="60" value="<?= e(post('ticket_label', (string)($cfg['ticket_label'] ?? ''))) ?>" placeholder="<?= te('Single Ticket') ?>"></div>
+    </div>
+    <div>
+      <div class="field"><label for="ticket-skip-url"><?= te('Skip link (optional)') ?></label>
+        <input id="ticket-skip-url" name="ticket_skip_url" type="url" value="<?= e(post('ticket_skip_url', (string)$link['target_url'])) ?>" placeholder="https://">
+        <label class="field check"><span><input type="checkbox" name="ticket_block_skip" value="1"<?= !empty($form['required']) ? ' checked' : '' ?>> <?= te('Block skipping to this URL') ?></span></label></div>
+    </div>
+    <?php if (!$sellerProfile): ?><p><a href="/app/account.php#billing"><?= te('Add your seller name, address and contact email before selling.') ?></a></p><?php endif; ?>
+    <details<?= !empty($cfg['offer_invoice']) ? ' open' : '' ?>><summary><?= te('Optional invoice settings') ?></summary>
+      <p><a href="/app/account.php#billing"><?= te('Seller details') ?></a></p>
+      <label class="field"><?= te('Event date') ?><input type="date" name="ticket_date" value="<?= e($cfg['service_date'] ?? '') ?>"></label>
+      <label><input type="checkbox" name="offer_invoice" value="1"<?= !empty($cfg['offer_invoice']) ? ' checked' : '' ?>> <?= te('Offer invoices for this Austrian domestic sale') ?></label>
+    </details>
+    <p><?= $user['paypal_email'] ? te('Payments go to') . ' ' . e($user['paypal_email']) : te('Set up PayPal to start selling.') ?></p>
+    <p><a class="button small ghost" href="/app/account.php#paypal"><?= te('PayPal account email') ?></a>
       <a class="button small ghost" href="/app/orders.php"><?= te('Manage orders') ?></a></p>
-    <label class="field"><?= te('Ticket price (EUR)') ?><input name="ticket_price" value="<?= e($cfg['price'] ?? '') ?>" inputmode="decimal" placeholder="10.00"></label>
   </div>
   <div class="type-panel" data-type="info">
     <div class="form-grid">
@@ -221,7 +248,7 @@ page_head(t('Mini-app') . ' · ' . $link['title'], 'codes');
       <a href="/app/account.php#paypal"><?= te('Set up PayPal') ?></a> · <a href="/app/orders.php"><?= te('Manage orders') ?></a></p>
   </div>
 
-  <div class="field check"><label><input type="checkbox" name="required" value="1"<?= !empty($form['required']) ? ' checked' : '' ?>> <?= te('Required: people cannot skip to the target') ?></label></div>
+  <div class="field check" id="skip-required"><label><input type="checkbox" name="required" value="1"<?= !empty($form['required']) ? ' checked' : '' ?>> <?= te('Required: people cannot skip to the target') ?></label></div>
   <div class="field check"><label><input type="checkbox" name="active" value="1"<?= !$form || !empty($form['active']) ? ' checked' : '' ?>> <?= te('Active') ?></label></div>
   <?php if (trim((string) $link['target_url']) === ''): ?><p class="field-hint"><?= te('This code has no target, so the mini-app is the final page.') ?></p><?php endif; ?>
 
@@ -235,7 +262,7 @@ page_head(t('Mini-app') . ' · ' . $link['title'], 'codes');
   <h3 class="side-label"><?= te('Live preview') ?></h3>
   <div class="phone"><div class="phone-screen" id="step-pv"
     data-img="<?= !empty($cfg['image']) && $step ? e('/step.php?c=' . rawurlencode($link['code']) . '&img=1') : '' ?>"
-    data-t-skip="<?= te('Skip') ?> →" data-t-photo="📷 <?= te('Tap to take a photo') ?>" data-t-file="📄 <?= te('File upload') ?>"
+    data-target="<?= e($link['target_url']) ?>" data-t-buy="<?= te('Single Ticket') ?>" data-t-skip="<?= te('Skip') ?> →" data-t-photo="📷 <?= te('Tap to take a photo') ?>" data-t-file="📄 <?= te('File upload') ?>"
     data-t-consent="<?= te('I agree that my answers are sent to the owner of this code.') ?>" data-t-continue="<?= te('Continue') ?>"
     data-t-open="<?= te('Open') ?>" data-t-empty="<?= te('Pick a preset or a type to see the preview.') ?>"></div></div>
 </aside>

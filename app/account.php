@@ -3,6 +3,7 @@ declare(strict_types=1);
 require __DIR__ . '/../lib/app.php';
 
 $user = require_user();
+$billing = json_decode((string)q('SELECT profile FROM seller_billing WHERE user_id = ?', [$user['id']])->fetchColumn(), true) ?: [];
 $newKey = null;
 
 // API keys: a new key is shown exactly once, so this POST renders the page instead of redirecting
@@ -28,6 +29,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array(post('action'), ['api_crea
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$newKey) {
     check_csrf();
     switch (post('action')) {
+        case 'billing':
+            if ($user['impersonator_id']) { http_response_code(403); exit; }
+            $profile = [];
+            foreach (['seller_name','seller_email','seller_address','vat_mode','vat_id','vat_rate','exemption'] as $key) $profile[$key] = post($key);
+            if (!$profile['seller_name'] || !$profile['seller_address'] || !filter_var($profile['seller_email'], FILTER_VALIDATE_EMAIL)
+                || !in_array($profile['vat_mode'], ['taxable','exempt','private'], true)
+                || ($profile['vat_mode'] === 'taxable' && (!$profile['vat_id'] || !preg_match('/^\d{1,2}(\.\d{1,2})?$/D', $profile['vat_rate']) || (float)$profile['vat_rate'] <= 0))
+                || ($profile['vat_mode'] === 'exempt' && !$profile['exemption'])) {
+                flash(t('Complete the seller details for your VAT treatment.'), 'err');
+                redirect('/app/account.php#billing');
+            }
+            db()->beginTransaction();
+            q('DELETE FROM seller_billing WHERE user_id = ?', [$user['id']]);
+            q('INSERT INTO seller_billing (user_id,profile) VALUES (?,?)', [$user['id'],json_encode($profile, JSON_THROW_ON_ERROR)]);
+            db()->commit();
+            flash(t('Saved.'));
+            redirect('/app/account.php#billing');
         case 'paypal':
             if (!empty($user['impersonator_id'])) { http_response_code(403); exit; }
             $email = post('paypal_email');
@@ -89,9 +107,6 @@ page_head(t('Account'));
   <h3><?= te('PayPal account') ?></h3>
   <p><?= te('Use this account to receive payments for all your tickets.') ?></p>
   <?php if (empty($user['impersonator_id'])): ?>
-  <?php if (config('paypal_client_id') && config('paypal_client_secret')): ?>
-  <form method="post" action="/app/paypal.php"><?= csrf_field() ?><button class="button"><?= te('Connect with PayPal') ?></button></form>
-  <?php endif; ?>
   <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="paypal">
     <label class="field"><?= te('PayPal account email') ?><input name="paypal_email" type="email" maxlength="254" value="<?= e($user['paypal_email']) ?>"></label>
     <p class="field-hint"><?= te('Enter your primary PayPal email. Clear it to pause ticket sales.') ?></p>
@@ -100,6 +115,23 @@ page_head(t('Account'));
   <?php endif; ?>
 </section>
 
+<section class="block" id="billing">
+  <h3><?= te('Seller details') ?></h3>
+  <?php if (!$user['impersonator_id']): ?>
+  <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="billing">
+    <label class="field"><?= te('Legal name or company') ?><input name="seller_name" required maxlength="160" value="<?= e($billing['seller_name'] ?? $user['name']) ?>"></label>
+    <label class="field"><?= te('Seller contact email') ?><input type="email" name="seller_email" required maxlength="254" value="<?= e($billing['seller_email'] ?? $user['email']) ?>"></label>
+    <label class="field"><?= te('Full postal address') ?><textarea name="seller_address" required maxlength="400"><?= e($billing['seller_address'] ?? '') ?></textarea></label>
+    <label class="field"><?= te('VAT treatment') ?><select name="vat_mode" required><option value=""></option>
+      <?php foreach (['taxable'=>'VAT included in ticket price','exempt'=>'VAT exempt','private'=>'Private seller'] as $v=>$label): ?>
+        <option value="<?= $v ?>"<?= ($billing['vat_mode'] ?? '') === $v ? ' selected' : '' ?>><?= te($label) ?></option>
+      <?php endforeach; ?></select></label>
+    <label class="field"><?= te('VAT ID (if charging VAT)') ?><input name="vat_id" maxlength="40" value="<?= e($billing['vat_id'] ?? '') ?>"></label>
+    <label class="field"><?= te('VAT rate in % (if charging VAT)') ?><input name="vat_rate" type="number" step=".01" min=".01" max="99.99" value="<?= e($billing['vat_rate'] ?? '') ?>"></label>
+    <label class="field"><?= te('Reason for VAT exemption (if exempt)') ?><input name="exemption" maxlength="240" value="<?= e($billing['exemption'] ?? '') ?>"></label>
+    <button class="button ghost"><?= te('Save') ?></button>
+  </form><?php endif; ?>
+</section>
 <section class="block" id="password">
   <h3><?= te('Password') ?></h3>
   <p class="hint"><?= $user['password_hash'] ? te('You have a password set.') : te('Optional. Without one, you sign in with a link by mail.') ?>

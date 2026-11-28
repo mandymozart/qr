@@ -8,7 +8,7 @@ use PHPMailer\PHPMailer\PHPMailer;
  * otherwise PHP's mail() (works out of the box on all-inkl / kasserver).
  * Returns null on success or an error string.
  */
-function send_mail(string $to, string $subject, string $text): ?string
+function send_mail(string $to, string $subject, string $text, ?array $attachment = null): ?string
 {
     $m = new PHPMailer(true);
     try {
@@ -29,6 +29,9 @@ function send_mail(string $to, string $subject, string $text): ?string
         $m->addAddress($to);
         $m->Subject = $subject;
         $m->Body = $text;
+        if ($attachment !== null) {
+            $m->addStringAttachment($attachment['content'], $attachment['filename'], PHPMailer::ENCODING_BASE64, 'application/pdf');
+        }
         $m->send();
         return null;
     } catch (Throwable $ex) {

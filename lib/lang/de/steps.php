@@ -1,6 +1,10 @@
 <?php
 // German: mini-apps (public step page, editor, presets) and the free/pro plan. English → German.
 return [
+    'Single Ticket' => 'Einzelkarte',
+    'Button text (optional)' => 'Button-Text (optional)',
+    'Skip link (optional)' => 'Link zum Überspringen (optional)',
+    'Block skipping to this URL' => 'Überspringen zu dieser URL sperren',
     'Set up your PayPal account before adding a ticket.' => 'Richte zuerst dein PayPal-Konto ein, bevor du ein Ticket anlegst.',
     'Payments go to' => 'Zahlungen gehen an',
     'Manage PayPal account' => 'PayPal-Konto verwalten',

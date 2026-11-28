@@ -97,10 +97,11 @@ function public_head(string $title, string $mainClass = 'narrow', array $seo = [
 <?= seo_tags($title, $seo) ?>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/app/assets/app.css?v=20">
-<link rel="stylesheet" href="/app/assets/street.css?v=21">
+<link rel="stylesheet" href="/app/assets/street.css?v=22">
 </head>
 <body class="public street">
 <?php street_defs(); ?>
+<?php if ($mainClass !== 'minisite'): ?>
 <header class="st-header">
   <a class="st-logo" href="/">q<span>r</span></a>
   <nav class="st-nav">
@@ -113,15 +114,22 @@ function public_head(string $title, string $mainClass = 'narrow', array $seo = [
     <?php endif; ?>
   </nav>
 </header>
+<?php endif; ?>
 <main class="public-main <?= e($mainClass) ?>">
 <?php if ($f): ?><div class="notice <?= $f[0] === 'err' ? 'err' : ($f[0] === 'info' ? 'info' : 'ok') ?>"><?= e($f[1]) ?></div><?php endif;
 }
 
-function public_foot(): void
+function public_foot(bool $minisite = false): void
 {
     ?>
 </main>
 <footer class="st-foot">
+  <?php if ($minisite): ?>
+    <div class="mini-promo">
+      <a class="mini-create" href="<?= current_user() ? '/app/edit.php' : '/' ?>"><b aria-hidden="true">qr</b><?= te('Create your own QR') ?></a>
+      <div class="mini-tools"><?= lang_switch() ?> · <a href="<?= current_user() ? '/app/' : '/app/login.php' ?>"><?= current_user() ? te('My codes') : te('Sign in') ?></a></div>
+    </div>
+  <?php endif; ?>
   <nav class="foot-links"><?php foreach (content_pages() as $pg): $pl = $pg[lang()]; ?><a href="/<?= lang() ?>/<?= e($pl['slug']) ?>"><?= e($pl['nav']) ?></a><?php endforeach; ?></nav>
   <?= te('No tracking cookies. Scans are counted anonymously.') ?><br><small><?= t('Emoji graphics: {link} (CC-BY 4.0)', ['link' => '<a href="https://github.com/jdecked/twemoji" rel="noopener">Twemoji</a>']) ?></small></footer>
 <script src="/app/assets/app.js?v=12"></script>

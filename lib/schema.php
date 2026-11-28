@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Creates tables on first run and seeds the bootstrap admin (ADMIN_USER).
  * Cheap check on every request: one query against a 1-row table.
  */
-const SCHEMA_VERSION = 9;
+const SCHEMA_VERSION = 11;
 
 function migrate(PDO $pdo): void
 {
@@ -223,6 +223,9 @@ function migrate_sqlite(PDO $pdo): void
 
 function migrate_ticket_orders(PDO $pdo): void
 {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS seller_billing (
+        user_id INT UNSIGNED PRIMARY KEY, profile TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)");
     $pdo->exec("CREATE TABLE IF NOT EXISTS ticket_orders (
         number CHAR(32) PRIMARY KEY, user_id INT UNSIGNED NOT NULL,
         title VARCHAR(190) NOT NULL, price VARCHAR(10) NOT NULL,
@@ -231,4 +234,22 @@ function migrate_ticket_orders(PDO $pdo): void
         buyer_sent INT NOT NULL DEFAULT 0, seller_sent INT NOT NULL DEFAULT 0,
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     )");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS ticket_admissions (
+        order_number CHAR(32) PRIMARY KEY,
+        code CHAR(13) NOT NULL UNIQUE,
+        link_id INT UNSIGNED NULL,
+        source_code VARCHAR(40) NULL,
+        checked_in_at DATETIME NULL,
+        FOREIGN KEY (link_id) REFERENCES links(id) ON DELETE SET NULL,
+        FOREIGN KEY (order_number) REFERENCES ticket_orders(number) ON DELETE CASCADE
+    )");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS ticket_sale_details (
+        order_number CHAR(32) PRIMARY KEY, holder VARCHAR(160) NOT NULL,
+        service_date DATE NULL, profile TEXT NOT NULL, invoice_to TEXT NULL,
+        FOREIGN KEY (order_number) REFERENCES ticket_orders(number) ON DELETE CASCADE)");
+    $invoiceId = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+        ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY';
+    $pdo->exec("CREATE TABLE IF NOT EXISTS ticket_invoices (
+        id $invoiceId, order_number CHAR(32) NOT NULL UNIQUE,
+        FOREIGN KEY (order_number) REFERENCES ticket_orders(number) ON DELETE CASCADE)");
 }

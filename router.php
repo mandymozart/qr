@@ -1,6 +1,10 @@
 <?php
 // Local dev only (php -S localhost:8088 router.php): mimics the .htaccess rewrites. Not deployed.
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+if (preg_match('~(?:^|/)lib/content(?:/|$)~i', rawurldecode($path))) {
+    http_response_code(404);
+    return true;
+}
 $map = [
     '~^/api/v1/(.*)$~' => fn($m) => ['api.php', ['path' => $m[1]]],
     '~^/mcp/?$~' => fn($m) => ['mcp.php', []],

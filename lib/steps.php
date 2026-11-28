@@ -93,7 +93,12 @@ function step_from_post(): array
     } elseif ($type === 'ticket') {
         $price = post('ticket_price');
         if (!preg_match('/^[0-9]{1,6}(?:[.][0-9]{1,2})?$/D', $price) || (float)$price <= 0) $errors[] = t('Enter a positive ticket price in EUR.');
-        $config = ['price' => number_format((float)$price, 2, '.', '')];
+        $config = ['price' => number_format((float)$price, 2, '.', ''), 'ticket_label' => mb_substr(post('ticket_label'), 0, 60)];
+        $date = post('ticket_date');
+        if ($date !== '' && (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date) || date('Y-m-d', strtotime($date) ?: 0) !== $date)) $errors[] = t('Enter a valid event date.');
+        $config['service_date'] = $date;
+        $config['offer_invoice'] = isset($_POST['offer_invoice']);
+        if ($config['offer_invoice'] && !$date) $errors[] = t('Enter the event date to offer invoices.');
     } elseif ($type === 'poll') {
         $opts = array_values(array_filter(array_map(fn($o) => mb_substr(trim($o), 0, 80), preg_split('~\R~', post('poll_options')))));
         if (count($opts) < 2) $errors[] = t('A poll needs at least two options (one per line).');

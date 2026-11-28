@@ -388,3 +388,14 @@ body.street {
 .street .pv-link { background: var(--yellow); color: var(--ink); }
 .street .pv-opt { background: #fff; }
 .street .pv-skip { text-align: center; margin-top: 14px; font-size: 12px; font-weight: 700; text-decoration: underline; }
+/* Public minisites put the host's content ahead of the platform invitation. */
+.street .public-main.minisite { width: 100%; max-width: 700px; margin: 0 auto; padding: clamp(24px, 6vw, 64px) 20px 40px; box-sizing: border-box; }
+.minisite .admission { text-align: center; margin: 0 auto; max-width: 34rem; overflow-wrap: anywhere; }
+.admission-qr { width: min(64vw, 240px); height: auto; background: white; border: 2px solid var(--ink); border-radius: 12px; }
+.admission .admission-code { font: 700 1.05rem/1.4 monospace; letter-spacing: .09em; }
+.admission h1 { margin: 1rem 0 .4rem; font-size: clamp(1.6rem, 5vw, 2.6rem); line-height: 1.1; }
+.admission-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; margin-top: 1.25rem; }
+.mini-promo { margin: 0 auto 1.5rem; padding-top: 2rem; max-width: 38rem; border-top: 1px solid currentColor; }
+.mini-promo .mini-create { display: inline-flex; align-items: center; gap: .65rem; padding: .7rem 1.25rem; border: 2px solid var(--ink); border-radius: 2rem; background: white; color: var(--ink); text-decoration: none; font-size: 1rem; font-weight: 800; }
+.mini-create b { font-size: 1.25rem; letter-spacing: -.09em; }
+.mini-tools { margin-top: 1rem; }
