@@ -79,6 +79,10 @@ Generous, but the server must survive a viral poster:
 3. **MCP + API:** `create_ar_scene` & co., guest scenes, lazy `.mind` compile on first view.
 4. **Launch:** an "AR posters" section on the landing page (as a NEW side box, the changeable link stays the main message), SEO pages `/en/ar-poster` + `/de/ar-plakat`, re-publish to the MCP registry, Glama, awesome lists.
 
+## Next stop: AR games
+
+After QAR, AR games: several artworks or posters in a city, a gallery or a book, each scan unlocks the next part (like osct does for Kévin Bray's book). Builds on the same scene model: a game = several scenes + progress + a finale. Gets its own plan once QAR phase 1 runs on real posters.
+
 ## Open questions
 
 - Name on the page: "QAR" or plain "AR poster"?
