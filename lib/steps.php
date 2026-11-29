@@ -14,6 +14,7 @@ declare(strict_types=1);
  */
 
 const STEP_TYPES = ['page', 'form', 'poll', 'info', 'ticket'];
+const STEP_TICKET_PRESETS = ['tickets-shop', 'tickets']; // the two ways to sell tickets (own card, own editor mode)
 const STEP_MAX_LINKS = 5;
 const STEP_FIELD_TYPES = ['text', 'email', 'tel', 'number', 'textarea', 'select', 'checkbox', 'photo', 'file'];
 const STEP_MAX_FIELDS = 12;
@@ -63,7 +64,9 @@ function step_presets(): array
 
 All infos and tickets below."), 'required' => 0,
             'config' => ['links' => [['label' => t('Tickets'), 'url' => 'https://'], ['label' => 'Instagram', 'url' => 'https://instagram.com/']]]],
-        'tickets' => ['label' => t('Tickets'), 'hint' => t('Sell a ticket with PayPal.'), 'type' => 'ticket', 'title' => t('Get your ticket'), 'intro' => t('Tickets are limited. Grab yours before the show sells out.'), 'required' => 0,
+        'tickets-shop' => ['label' => t('My ticket shop'), 'hint' => t('A button to your shop or payment link. Works right away.'), 'type' => 'info', 'title' => t('Get your ticket'), 'intro' => t('Tickets are limited. Grab yours before the show sells out.'), 'required' => 0,
+            'config' => ['button_label' => t('Buy ticket'), 'button_url' => 'https://']],
+        'tickets' => ['label' => t('Sell right here'), 'hint' => t('People pay you directly, get a QR ticket by email, you scan it at the door.'), 'type' => 'ticket', 'title' => t('Get your ticket'), 'intro' => t('Tickets are limited. Grab yours before the show sells out.'), 'required' => 0,
             'config' => []],
     ];
 }
@@ -267,4 +270,75 @@ function step_rate_limited(array $step, string $visitor): bool
 function step_type_label(string $type): string
 {
     return match ($type) { 'ticket' => t('Sell ticket'), 'page' => t('Page / flyer'), 'form' => t('Form'), 'poll' => t('Poll'), default => t('Info + button') };
+}
+
+
+/** Does this mini-app sell tickets? 'here' (sold with PayPal), 'shop' (button to a shop) or '' */
+function step_ticket_way(?array $step): string
+{
+    if (!$step) return '';
+    if ($step['type'] === 'ticket') return 'here';
+    return ($step['config']['preset'] ?? '') === 'tickets-shop' ? 'shop' : '';
+}
+
+/** What is still missing before tickets can be sold: list of short labels (empty = ready). */
+function ticket_payout_missing(array $user, ?array $profile): array
+{
+    $missing = [];
+    if (empty($user['paypal_email'])) $missing[] = t('your PayPal email');
+    if (!$profile) $missing[] = t('who is selling');
+    return $missing;
+}
+
+/** Paid / revenue / checked-in numbers of one code's ticket sales. */
+function ticket_link_stats(int $linkId, int $userId): array
+{
+    $r = q('SELECT COUNT(*) n, COALESCE(SUM(o.price), 0) revenue, SUM(CASE WHEN a.checked_in_at IS NOT NULL THEN 1 ELSE 0 END) checked
+            FROM ticket_orders o JOIN ticket_admissions a ON a.order_number = o.number
+            LEFT JOIN ticket_refunds r ON r.order_number = o.number
+            WHERE a.link_id = ? AND o.user_id = ? AND o.paid_at IS NOT NULL AND r.order_number IS NULL', [$linkId, $userId])->fetch();
+    return ['paid' => (int) ($r['n'] ?? 0), 'revenue' => (float) ($r['revenue'] ?? 0), 'checked' => (int) ($r['checked'] ?? 0)];
+}
+
+/**
+ * Seller details ("who is selling") from a form post. Returns [profile|null, error|null].
+ * All fields empty = nothing to save (null, null).
+ */
+function seller_profile_from_post(): array
+{
+    $profile = [];
+    foreach (['seller_name', 'seller_email', 'seller_address', 'vat_mode', 'vat_id', 'vat_rate', 'exemption'] as $key) $profile[$key] = post($key);
+    if ($profile['seller_address'] === '') return [null, null]; // not filled in yet (name and email come prefilled): nothing to save
+    if (!$profile['seller_name'] || !$profile['seller_address'] || !filter_var($profile['seller_email'], FILTER_VALIDATE_EMAIL)
+        || !in_array($profile['vat_mode'], ['taxable', 'exempt', 'private'], true)
+        || ($profile['vat_mode'] === 'taxable' && (!$profile['vat_id'] || !preg_match('/^\d{1,2}(\.\d{1,2})?$/D', $profile['vat_rate']) || (float) $profile['vat_rate'] <= 0))
+        || ($profile['vat_mode'] === 'exempt' && !$profile['exemption'])) {
+        return [null, t('Complete the seller details for your VAT treatment.')];
+    }
+    return [$profile, null];
+}
+
+function seller_profile_save(int $userId, array $profile): void
+{
+    db()->beginTransaction();
+    q('DELETE FROM seller_billing WHERE user_id = ?', [$userId]);
+    q('INSERT INTO seller_billing (user_id,profile) VALUES (?,?)', [$userId, json_encode($profile, JSON_THROW_ON_ERROR)]);
+    db()->commit();
+}
+
+/** The seller form fields (account page and ticket editor share them). */
+function seller_profile_fields(array $billing, array $user): string
+{
+    ob_start(); ?>
+    <label class="field"><?= te('Legal name or company') ?><input name="seller_name" maxlength="160" value="<?= e($billing['seller_name'] ?? $user['name']) ?>"></label>
+    <label class="field"><?= te('Seller contact email') ?><input type="email" name="seller_email" maxlength="254" value="<?= e($billing['seller_email'] ?? $user['email']) ?>"></label>
+    <label class="field"><?= te('Full postal address') ?><textarea name="seller_address" maxlength="400"><?= e($billing['seller_address'] ?? '') ?></textarea></label>
+    <label class="field"><?= te('VAT treatment') ?><select name="vat_mode">
+      <?php foreach (['private' => 'Private seller', 'taxable' => 'VAT included in ticket price', 'exempt' => 'VAT exempt'] as $v => $label): ?>
+        <option value="<?= $v ?>"<?= ($billing['vat_mode'] ?? 'private') === $v ? ' selected' : '' ?>><?= te($label) ?></option>
+      <?php endforeach; ?></select></label>
+    <label class="field"><?= te('VAT ID (if charging VAT)') ?><input name="vat_id" maxlength="40" value="<?= e($billing['vat_id'] ?? '') ?>"></label>
+    <label class="field"><?= te('VAT rate in % (if charging VAT)') ?><input name="vat_rate" type="number" step=".01" min=".01" max="99.99" value="<?= e($billing['vat_rate'] ?? '') ?>"></label>
+    <label class="field"><?= te('Reason for VAT exemption (if exempt)') ?><input name="exemption" maxlength="240" value="<?= e($billing['exemption'] ?? '') ?>"></label>
+    <?php return (string) ob_get_clean();
 }

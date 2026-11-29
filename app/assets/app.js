@@ -153,8 +153,6 @@ document.querySelectorAll('.step-drop').forEach((zone) => {
     el('ticket_price').disabled = el('ticket_skip_url').disabled = t !== 'ticket';
     el('ticket_price').required = t === 'ticket';
     document.getElementById('skip-required').hidden = t === 'ticket';
-    document.getElementById('save-mini-app').disabled =
-      t === 'ticket' && form.querySelector('[data-paypal-ready]').dataset.paypalReady === '0';
   };
   const renumber = () => rows.querySelectorAll('.field-row').forEach((row, i) => {
     row.querySelectorAll('[name]').forEach((el) => { el.name = el.name.replace(/fields\[\d+\]/, 'fields[' + i + ']'); });
@@ -293,19 +291,20 @@ document.querySelectorAll('.step-drop').forEach((zone) => {
     if (f && f.contains(d)) i.disabled = !d.open; // only fields of a form around the card, not of a form inside it
   });
   cards.forEach((d) => { sync(d); d.addEventListener('toggle', () => sync(d)); });
-  const mini = document.getElementById('mini-next');
+  // new code: a flyer or ticket page can be the final destination (then the target field steps aside)
+  const extras = [document.getElementById('mini-next'), document.getElementById('tickets-next')].filter(Boolean);
   const target = document.getElementById('target_url');
-  if (mini && target) {
+  const destination = document.getElementById('mini-destination');
+  if (extras.length && target && destination) {
     const syncTarget = () => {
-      const preset = mini.querySelector('input[name=preset]:checked')?.value;
-      const mode = document.getElementById('mini-destination');
-      mode.hidden = !mini.open || !['flyer', 'tickets'].includes(preset);
-      target.disabled = !mode.hidden && mode.querySelector('input').checked;
+      const open = extras.find((d) => d.open);
+      const preset = open && open.querySelector('input[name=preset]:checked')?.value;
+      destination.hidden = !open || !['flyer', 'tickets', 'tickets-shop'].includes(preset);
+      target.disabled = !destination.hidden && destination.querySelector('input').checked;
       target.closest('.field').hidden = target.disabled;
     };
-    mini.addEventListener('toggle', syncTarget);
-    mini.addEventListener('change', syncTarget);
-    document.getElementById('mini-destination').addEventListener('change', syncTarget);
+    extras.forEach((d) => { d.addEventListener('toggle', () => { sync(d); syncTarget(); }); d.addEventListener('change', syncTarget); });
+    destination.addEventListener('change', syncTarget);
     syncTarget();
   }
   // a link to #style (or a save that returns to it) opens that card
@@ -317,3 +316,14 @@ document.querySelectorAll('.step-drop').forEach((zone) => {
   openHash();
   document.querySelectorAll('a[href="#style"]').forEach((a) => a.addEventListener('click', () => setTimeout(openHash, 0)));
 })();
+
+// Seller details: VAT fields only when the chosen VAT treatment needs them
+document.querySelectorAll('select[name=vat_mode]').forEach((sel) => {
+  const scope = sel.closest('form') || document;
+  const sync = () => {
+    const show = { vat_id: sel.value === 'taxable', vat_rate: sel.value === 'taxable', exemption: sel.value === 'exempt' };
+    Object.entries(show).forEach(([name, on]) => { const i = scope.querySelector('[name=' + name + ']'); if (i) i.closest('label').hidden = !on; });
+  };
+  sel.addEventListener('change', sync);
+  sync();
+});

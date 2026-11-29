@@ -132,7 +132,7 @@ function public_foot(bool $minisite = false): void
   <?php endif; ?>
   <nav class="foot-links"><?php foreach (content_pages() as $pg): $pl = $pg[lang()]; ?><a href="/<?= lang() ?>/<?= e($pl['slug']) ?>"><?= e($pl['nav']) ?></a><?php endforeach; ?></nav>
   <?= te('No tracking cookies. Scans are counted anonymously.') ?><br><small><?= t('Emoji graphics: {link} (CC-BY 4.0)', ['link' => '<a href="https://github.com/jdecked/twemoji" rel="noopener">Twemoji</a>']) ?></small></footer>
-<script src="/app/assets/app.js?v=12"></script>
+<script src="/app/assets/app.js?v=16"></script>
 </body>
 </html>
 <?php

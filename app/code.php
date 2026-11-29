@@ -85,16 +85,50 @@ page_head($link['title'], 'codes');
     echo feature_card('style', 'style', style_is_default($link['style'] ?? null) ? t('Style it') : t('Style'),
         style_is_default($link['style'] ?? null) ? t('Dots, colors, an emoji or your logo in the middle.') : style_summary($link['style'] ?? null), $styleBody);
     $mini = step_for_link($id);
-    if ($mini) {
-        echo feature_card('mini', 'miniapp', t('Mini-app') . ' · ' . step_type_label($mini['type']),
-            t('People see “{title}” before they reach the target.', ['title' => $mini['title']]),
-            ($mini['active'] ? '' : '<p><span class="badge off">' . te('paused') . '</span></p>')
-            . '<a class="button small" href="/app/step.php?id=' . $id . '">' . te('Edit mini-app') . '</a>', true);
+    $ticketWay = step_ticket_way($mini);
+    $stepUrl = '/app/step.php?id=' . $id;
+    if ($ticketWay !== '') {
+        // tickets are on: the card becomes the ticket desk (the mini-app card steps aside, it's one slot per code)
+        if ($ticketWay === 'shop') {
+            $host = parse_url((string) ($mini['config']['button_url'] ?? ''), PHP_URL_HOST) ?: '…';
+            $desk = '<p class="tk-status ready">' . te('Shop link: the ticket page sends people to {host}.', ['host' => $host]) . '</p>'
+                . '<p class="tk-actions"><a class="button small" href="' . $stepUrl . '">' . te('Edit') . '</a></p>';
+            $hint = t('Ticket page with a button to your shop.');
+        } else {
+            $seller = json_decode((string) q('SELECT profile FROM seller_billing WHERE user_id = ?', [$user['id']])->fetchColumn(), true);
+            $missing = ticket_payout_missing($user, $seller);
+            $st = ticket_link_stats($id, (int) $user['id']);
+            $price = number_format((float) ($mini['config']['price'] ?? 0), 2, lang() === 'de' ? ',' : '.', '');
+            $desk = ($missing
+                    ? '<p class="tk-status draft">' . te('Not on sale yet: add {what}.', ['what' => implode(' ' . t('and') . ' ', $missing)]) . ' <a href="' . $stepUrl . '#getting-paid">' . te('Set it up') . ' →</a></p>'
+                    : '<p class="tk-status ready">' . ($mini['active'] ? te('On sale') : te('Paused')) . ' · ' . e($price) . ' €</p>')
+                . '<div class="tk-numbers"><div><b>' . $st['paid'] . '</b><small>' . te('sold') . '</small></div>'
+                . '<div><b>' . e(number_format($st['revenue'], 2, lang() === 'de' ? ',' : '.', '')) . ' €</b><small>' . te('paid') . '</small></div>'
+                . '<div><b>' . $st['checked'] . '</b><small>' . te('checked in') . '</small></div></div>'
+                . '<p class="tk-actions"><a class="button small" href="/app/ticket-scan.php?link=' . $id . '">' . te('Door scanner') . '</a>'
+                . ' <a class="button small ghost" href="/app/orders.php?link=' . $id . '">' . te('Orders') . '</a>'
+                . ' <a class="button small ghost" href="' . $stepUrl . '">' . te('Edit') . '</a></p>';
+            $hint = $missing ? t('Not on sale yet.') : t('{n} sold', ['n' => $st['paid']]);
+        }
+        echo feature_card('tickets', 'tickets', t('Tickets'), $hint, $desk, true);
     } else {
-        echo feature_card('mini', 'miniapp', t('Show a mini-app first'),
-            t('A flyer page, sign-up form, poll or ticket button between the scan and the target.'),
-            step_preset_cards(null, '', true, '/app/step.php?id=' . $id . '&preset=')
-            . '<p class="fc-foot"><a href="/app/step.php?id=' . $id . '">' . te('or start blank') . '</a></p>', false, t('New'));
+        // not selling yet: "Sell tickets" stands out as its own card (opt-in, closed)
+        echo feature_card('tickets', 'tickets', t('Sell tickets'), t('Your shop link, or sell right here with a QR ticket.'),
+            '<p>' . te('Where do people pay?') . '</p>'
+            . step_preset_cards(null, '', true, $stepUrl . '&preset=', 'tickets')
+            . ($mini ? '<p class="fc-foot">' . te('Replaces the current mini-app ({type}).', ['type' => step_type_label($mini['type'])]) . '</p>' : ''),
+            false, t('New'), 'extras');
+        if ($mini) {
+            echo feature_card('mini', 'miniapp', t('Mini-app') . ' · ' . step_type_label($mini['type']),
+                t('People see “{title}” before they reach the target.', ['title' => $mini['title']]),
+                ($mini['active'] ? '' : '<p><span class="badge off">' . te('paused') . '</span></p>')
+                . '<a class="button small" href="' . $stepUrl . '">' . te('Edit mini-app') . '</a>', true);
+        } else {
+            echo feature_card('mini', 'miniapp', t('Show a mini-app first'),
+                t('A flyer page, sign-up form or poll between the scan and the target.'),
+                step_preset_cards(null, '', true, $stepUrl . '&preset=')
+                . '<p class="fc-foot"><a href="' . $stepUrl . '&amp;all=1">' . te('or start blank') . '</a></p>', false, '', 'extras');
+        }
     }
     ?>
   </div>

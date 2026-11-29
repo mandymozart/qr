@@ -133,9 +133,12 @@ public_head($link['title'] . ' · qr');
   ob_start(); style_form($link, $imgBase, $viaKey ? '<input type="hidden" name="k" value="' . e($key) . '">' : '', true); $styleBody = ob_get_clean();
   echo feature_card('style', 'style', style_is_default($link['style'] ?? null) ? t('Style it') : t('Style'),
       style_is_default($link['style'] ?? null) ? t('Dots, colors, an emoji or your logo in the middle.') : style_summary($link['style'] ?? null), $styleBody);
-  echo feature_card('mini', 'miniapp', t('Show a mini-app first'), t('A flyer page, sign-up form, poll or ticket button between the scan and the target.'),
+  echo feature_card('tickets', 'tickets', t('Sell tickets'), t('Your shop link, or sell right here with a QR ticket.'),
+      '<p>' . te('Ticket sales come with a free account: your orders, a door scanner and your payout stay in one place.') . '</p>'
+      . '<a class="button small" href="/app/register.php">' . te('Create a free account') . '</a>', false, t('New'), 'extras');
+  echo feature_card('mini', 'miniapp', t('Show a mini-app first'), t('A flyer page, sign-up form or poll between the scan and the target.'),
       '<p>' . te('Mini-apps come with a free account, because they collect answers and need someone responsible for them.') . '</p>'
-      . '<a class="button small" href="/app/register.php">' . te('Create a free account') . '</a>', false, t('New'));
+      . '<a class="button small" href="/app/register.php">' . te('Create a free account') . '</a>', false, '', 'extras');
   ?>
 </aside>
 </div>

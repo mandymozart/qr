@@ -52,6 +52,8 @@ $errors = [];
 $old = [];
 $showResults = false;
 $seller = $step['type'] === 'ticket' ? json_decode((string)q('SELECT profile FROM seller_billing WHERE user_id = ?', [$link['user_id']])->fetchColumn(), true) : null;
+// a ticket page that is not on sale yet (no payout set up) doesn't stand in the way: scans go on to the target
+if ($step['type'] === 'ticket' && (!$link['paypal_email'] || !$seller) && $target !== '' && $_SERVER['REQUEST_METHOD'] !== 'POST') redirect($target);
 $canInvoice = $seller && $seller['vat_mode'] !== 'private' && !empty($step['config']['offer_invoice']) && !empty($step['config']['service_date']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -139,8 +141,12 @@ $intro = trim((string) $step['intro']);
   <?php elseif ($step['type'] === 'ticket'): ?>
     <?php if (!$link['paypal_email'] || !$seller): ?><p><?= te('Ticket sales are currently unavailable.') ?></p><?php else: ?>
     <?php $label = trim((string)($cfg['ticket_label'] ?? '')); ?>
-    <form method="post" class="step-form"><?= csrf_field() ?>
-      <label class="field"><?= te('Ticket holder name (optional)') ?><input name="holder" maxlength="160" value="<?= e(post('holder')) ?>"></label>
+    <?php if (!empty($cfg['service_date'])): ?><p class="tk-date"><?= e(fmt_date($cfg['service_date'], lang() === 'de' ? 'j.n.Y' : 'M j, Y')) ?></p><?php endif; ?>
+    <form method="post" class="step-form tk-buy"><?= csrf_field() ?>
+      <button class="btn r tk-buy-btn" name="action" value="buy"><?= e($label === '' ? t('Single Ticket') : $label) ?> · <?= e(number_format((float)$cfg['price'], 2, lang() === 'de' ? ',' : '.', '')) ?> €</button>
+      <p class="tk-seller"><?= te('Pay with PayPal. Sold by {name}.', ['name' => $seller['seller_name'] ?? '']) ?></p>
+      <details<?= post('holder') !== '' ? ' open' : '' ?>><summary><?= te('Name on the ticket (optional)') ?></summary>
+        <label class="field"><?= te('Ticket holder name (optional)') ?><input name="holder" maxlength="160" value="<?= e(post('holder')) ?>"></label></details>
       <?php if ($canInvoice): ?><details<?= isset($_POST['request_invoice']) ? ' open' : '' ?>><summary><?= te('Invoice (optional)') ?></summary>
         <label><input type="checkbox" name="request_invoice" value="1"<?= isset($_POST['request_invoice']) ? ' checked' : '' ?>> <?= te('Request an invoice') ?></label>
         <label class="field"><?= te('Billing name or company') ?><input name="billing_name" maxlength="160" value="<?= e(post('billing_name')) ?>"></label>
@@ -148,7 +154,7 @@ $intro = trim((string) $step['intro']);
         <?php if ((float)$cfg['price'] > 10000): ?><label><input type="checkbox" name="business_buyer"<?= isset($_POST['business_buyer']) ? ' checked' : '' ?>> <?= te('Buying for a business') ?></label><?php endif; ?>
         <label class="field"><?= te('Buyer VAT ID (if applicable)') ?><input name="buyer_uid" maxlength="40" value="<?= e(post('buyer_uid')) ?>"></label>
       </details><?php endif; ?>
-      <button class="button" name="action" value="buy"><?= e($label === '' ? t('Single Ticket') : $label) ?> · <?= e(number_format((float)$cfg['price'], 2, lang() === 'de' ? ',' : '.', '')) ?> €</button></form>
+    </form>
     <?php endif; ?>
   <?php elseif ($step['type'] === 'info'): ?>
     <div class="step-links">

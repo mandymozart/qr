@@ -399,3 +399,36 @@ body.street {
 .mini-promo .mini-create { display: inline-flex; align-items: center; gap: .65rem; padding: .7rem 1.25rem; border: 2px solid var(--ink); border-radius: 2rem; background: white; color: var(--ink); text-decoration: none; font-size: 1rem; font-weight: 800; }
 .mini-create b { font-size: 1.25rem; letter-spacing: -.09em; }
 .mini-tools { margin-top: 1rem; }
+
+/* ===== Tickets (issue #2): the wide "Sell tickets" tile, the two ways, payout box, ticket desk, phone ===== */
+.street .preset-card.wide { grid-column: 1 / -1; }
+.street .preset-card.wide .pc-body { flex-direction: row; align-items: stretch; background: var(--yellow); }
+.street .preset-card.wide .preset-art { width: 42%; max-width: 9.5rem; border-bottom: 0; border-right: 3px solid var(--ink); aspect-ratio: 160 / 110; }
+.street .preset-card.wide .pc-text { display: flex; flex-direction: column; justify-content: center; padding: 4px 0; }
+.street .preset-cards.ticket-ways .pc-label { font-size: 15px; }
+.street .step-presets .preset-cards.ticket-ways { grid-template-columns: 1fr; }
+@media (max-width: 1300px) and (min-width: 1001px) { .street .step-presets .preset-cards.ticket-ways { grid-template-columns: repeat(2, minmax(0, 13rem)); } }
+@media (max-width: 1000px) { .street .step-presets .preset-cards.ticket-ways { display: grid; grid-template-columns: repeat(2, minmax(0, 12rem)); overflow: visible; } .street .step-presets .ticket-ways .preset-card { flex: none; } }
+.street .tk-status { display: inline-block; margin: 0 0 10px; padding: 6px 12px; border: 3px solid var(--ink); border-radius: 14px; font-size: 14px; font-weight: 700; }
+.street .tk-status.ready { background: var(--green); }
+.street .tk-status.draft { background: #fff; box-shadow: inset 4px 0 0 var(--orange); }
+.street .tk-numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 12px; }
+.street .tk-numbers div { border: 3px solid var(--ink); border-radius: 12px; padding: 6px 8px; background: #fff; text-align: center; }
+.street .tk-numbers b { display: block; font: 400 22px/1.1 "Permanent Marker", cursive; }
+.street .tk-numbers small { font-size: 12px; font-weight: 700; }
+.street .tk-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+.street .getting-paid { border: 4px solid var(--ink); border-radius: 18px; padding: 12px 14px 6px; margin: 14px 0; background: #fff; box-shadow: 5px 5px 0 var(--ink); }
+.street .getting-paid legend { font: 400 20px "Permanent Marker", cursive; padding: 0 6px; text-transform: none; letter-spacing: 0; }
+.street .payout-part { border-top: 3px dashed var(--ink); padding: 8px 0; }
+.street .payout-part > summary { cursor: pointer; list-style: none; display: flex; gap: 8px; align-items: baseline; }
+.street .payout-part > summary::-webkit-details-marker { display: none; }
+.street .payout-part > summary::before { content: "+"; font-weight: 800; width: 1em; }
+.street .payout-part[open] > summary::before { content: "−"; }
+.street .payout-part > summary small { opacity: .75; overflow-wrap: anywhere; }
+.street .tk-date { display: inline-block; margin: 0 0 12px; padding: 4px 12px; border: 3px solid var(--ink); border-radius: 999px; background: var(--yellow); font-weight: 800; }
+.street .tk-buy .tk-buy-btn { display: block; width: 100%; font-size: 18px; }
+.street .tk-seller { margin: 8px 0 14px; font-size: 13px; text-align: center; }
+.street .tk-buy details { margin: 8px 0; }
+.street .tk-buy summary { cursor: pointer; font-weight: 700; font-size: 14px; }
+.street .tk-empty ol { padding-left: 1.3em; line-height: 1.6; }
+.street .edit-form .form-actions { flex-wrap: wrap; }

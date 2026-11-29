@@ -15,7 +15,7 @@ function nav_items(array $user): array
     $items = [
         'codes' => ['/app/', t('Codes'), t('All your QR links')],
         'campaigns' => ['/app/campaigns.php', t('Campaigns'), t('Groups & bulk codes')],
-        'orders' => ['/app/orders.php', t('Orders'), t('Ticket sales')],
+        'orders' => ['/app/orders.php', t('Tickets'), t('Sales & check-in')],
         'stats' => ['/app/stats.php', t('Stats'), t('Scans over time')],
     ];
     if ($user['role'] === 'admin') {
@@ -48,7 +48,7 @@ function page_head(string $title, ?string $active = null): void
 <title><?= e($title) ?> · qr</title>
 <link rel="icon" href="data:image/svg+xml,<?= rawurlencode(str_replace('currentColor', '%23252321', ICONS['logo'])) ?>">
 <link rel="stylesheet" href="/app/assets/app.css?v=20">
-<link rel="stylesheet" href="/app/assets/street.css?v=21">
+<link rel="stylesheet" href="/app/assets/street.css?v=22">
 <link rel="stylesheet" href="/app/assets/street-app.css?v=13">
 </head>
 <body class="street app">
@@ -94,7 +94,7 @@ function page_foot(): void
     ?>
   </main>
 <?php if ($user): ?></div><div class="fade-bottom"></div><?php endif; ?>
-<script src="/app/assets/app.js?v=15"></script>
+<script src="/app/assets/app.js?v=16"></script>
 </body>
 </html>
 <?php

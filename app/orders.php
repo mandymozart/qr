@@ -84,7 +84,17 @@ page_head(t('Orders'), 'orders');
   </tr><?php } while ($order = $orders->fetch()); ?></tbody>
 </table></div>
 <p id="no-order-match" role="status" hidden><?= te('No matching tickets.') ?></p>
-<?php else: ?><p><?= te('No paid ticket orders yet.') ?></p><?php endif; ?>
+<?php else: ?>
+  <div class="tk-empty">
+    <p><b><?= te('No paid ticket orders yet.') ?></b></p>
+    <ol>
+      <li><?= te('Open a code and pick the "Sell tickets" card.') ?></li>
+      <li><?= te('Choose "Sell right here", set a price and add your PayPal email.') ?></li>
+      <li><?= te('Print the code. Paid tickets show up here, and you scan them at the door.') ?></li>
+    </ol>
+    <p><a class="button small" href="/app/"><?= te('Pick a code') ?></a></p>
+  </div>
+<?php endif; ?>
 </section>
 <dialog id="refund-dialog" aria-labelledby="refund-title" style="max-width:min(30rem,90vw)">
   <h2 id="refund-title"><?= te('Refund') ?> <span id="refund-code"></span></h2>

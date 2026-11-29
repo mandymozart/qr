@@ -11,6 +11,7 @@ function step_preset_art(string $key): string
     $ink = 'var(--ink)';
     $lines = fn(string $d) => '<path d="' . $d . '" stroke-width="4"/>';
     $art = [
+        'tickets-shop' => null, // filled below (same picture as ticket-shop)
         'newsletter' => ['var(--green)',
             $lines('M30 40 L18 35 M28 57 L14 57 M30 74 L18 79') .
             '<rect x="40" y="32" width="80" height="54" rx="7" fill="#fff"/>' .
@@ -75,7 +76,11 @@ function step_preset_art(string $key): string
             '<rect x="65" y="52" width="30" height="10" rx="3" fill="var(--yellow)" stroke-width="3.5"/>' .
             '<rect x="64" y="72" width="32" height="13" rx="6.5" fill="var(--red)" stroke-width="4"/>' .
             $lines('M44 30 L32 24 M42 52 L28 52 M44 74 L32 80 M116 30 L128 24 M118 52 L132 52 M116 74 L128 80')],
+        'ticket-shop' => ['var(--blue)', '<rect x="46" y="44" width="68" height="50" fill="#fff"/><path d="M40 42 L48 20 H112 L120 42 Z" fill="var(--yellow)"/><path d="M40 42 A10 10 0 0 0 60 42 A10 10 0 0 0 80 42 A10 10 0 0 0 100 42 A10 10 0 0 0 120 42" fill="var(--pink)"/><rect x="90" y="64" width="16" height="30" fill="var(--green)" stroke-width="4"/><path d="M54 64 H80 V69 A3 3 0 0 0 80 75 V80 H54 V75 A3 3 0 0 0 54 69 Z" fill="var(--yellow)" stroke-width="3.5"/><path d="M128 26 L146 12 M135 10 H148 V23" stroke-width="4"/><path d="M32 58 L20 54 M30 74 L16 74 M32 90 L20 94" stroke-width="4"/>'],
+        'ticket-here' => ['var(--green)', '<rect x="50" y="8" width="48" height="94" rx="10" fill="#fff"/><path d="M66 16 H82" stroke-width="4"/><path d="M57 28 H91 V35 A4 4 0 0 0 91 43 V50 H57 V43 A4 4 0 0 0 57 35 Z" fill="var(--yellow)" stroke-width="3.5"/><g fill="var(--ink)" stroke="none"><rect x="59" y="60" width="10" height="10" rx="2"/><rect x="79" y="60" width="10" height="10" rx="2"/><rect x="59" y="80" width="10" height="10" rx="2"/><rect x="72" y="73" width="5" height="5"/><rect x="80" y="80" width="5" height="5"/><rect x="86" y="86" width="4" height="4"/></g><circle cx="124" cy="36" r="15" fill="var(--yellow)" stroke-width="4"/><text x="124" y="44" text-anchor="middle" font-family="\'Permanent Marker\', Impact, sans-serif" font-size="22" fill="var(--ink)" stroke="none">€</text><path d="M38 30 L26 24 M36 52 L22 52 M38 74 L26 80 M112 64 L124 70 M110 80 L120 90" stroke-width="4"/>'],
+        'door' => ['var(--orange)', '<g transform="rotate(-8 80 56)"><path d="M34 36 H134 V48 A8 8 0 0 0 134 64 V76 H34 V64 A8 8 0 0 0 34 48 Z" fill="#fff"/><path d="M108 40 V72" stroke-width="4" stroke-dasharray="1 8"/></g><circle cx="68" cy="58" r="20" fill="var(--green)"/><path d="M58 58 L66 66 L79 50"/><path d="M40 24 L34 14 M58 20 L56 10 M124 92 L130 102 M106 96 L108 106" stroke-width="4"/>'],
     ];
+    $art['tickets-shop'] = $art['ticket-shop'];
     if (!isset($art[$key])) return '';
     [$bg, $body] = $art[$key];
     return '<svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true" focusable="false">'
@@ -89,15 +94,23 @@ function step_preset_art(string $key): string
  *   $form     id of the form the radios belong to, when the cards sit outside it
  *   $compact  small cards without the one-line description (side boxes)
  */
-function step_preset_cards(?string $checked, string $form = '', bool $compact = false, string $href = ''): string
+function step_preset_cards(?string $checked, string $form = '', bool $compact = false, string $href = '', string $mode = 'mini', string $ticketsHref = ''): string
 {
-    $out = '<div class="preset-cards' . ($compact ? ' compact' : '') . '"' . ($href === '' ? ' role="radiogroup"' : '') . '>';
+    $out = '<div class="preset-cards' . ($compact ? ' compact' : '') . ($mode === 'tickets' ? ' ticket-ways' : '') . '"' . ($href === '' ? ' role="radiogroup"' : '') . '>';
+    // "Sell tickets" stands out as the wide first tile (it opens the ticket mode of the editor)
+    if ($mode === 'all' && $ticketsHref !== '') {
+        $out .= '<a class="preset-card wide" href="' . e($ticketsHref) . '"><span class="pc-body">' . step_preset_art('tickets')
+            . '<span class="pc-text"><b class="pc-label">' . te('Sell tickets') . '</b>'
+            . (!$compact ? '<small class="pc-hint">' . te('Your shop link, or sell right here with a QR ticket.') . '</small>' : '') . '</span></span></a>';
+    }
     foreach (step_presets() as $k => $p) {
+        $isTicket = in_array($k, STEP_TICKET_PRESETS, true);
+        if ($mode === 'tickets' ? !$isTicket : $isTicket) continue;
         $out .= ($href !== ''
             ? '<a class="preset-card" href="' . e($href . rawurlencode($k)) . '">'
             : '<label class="preset-card"><input type="radio" name="preset" value="' . e($k) . '"'
               . ($form !== '' ? ' form="' . e($form) . '"' : '') . ($checked === $k ? ' checked' : '') . '>')
-            . '<span class="pc-body">' . step_preset_art($k)
+            . '<span class="pc-body">' . step_preset_art($k === 'tickets' ? 'ticket-here' : $k)
             . '<b class="pc-label">' . e($p['label']) . '</b>'
             . (!$compact && !empty($p['hint']) ? '<small class="pc-hint">' . e($p['hint']) . '</small>' : '')
             . '</span>' . ($href !== '' ? '</a>' : '</label>');
@@ -110,9 +123,9 @@ function step_preset_cards(?string $checked, string $form = '', bool $compact = 
  * a title and one line. Clicking it opens the settings inside (a native <details>, works without JS).
  * Inputs inside a closed card are disabled by app.js, so a closed card means "feature off".
  */
-function feature_card(string $id, string $art, string $title, string $hint, string $body, bool $open = false, string $badge = ''): string
+function feature_card(string $id, string $art, string $title, string $hint, string $body, bool $open = false, string $badge = '', string $group = ''): string
 {
-    return '<details class="feature-card" id="' . e($id) . '"' . ($open ? ' open' : '') . '>'
+    return '<details class="feature-card" id="' . e($id) . '"' . ($group !== '' ? ' name="' . e($group) . '"' : '') . ($open ? ' open' : '') . '>'
         . '<summary>' . ($badge !== '' ? '<span class="new-badge">' . e($badge) . '</span>' : '')
         . '<span class="fc-art">' . step_preset_art($art) . '</span>'
         . '<span class="fc-text"><b>' . e($title) . '</b><small>' . e($hint) . '</small></span>'

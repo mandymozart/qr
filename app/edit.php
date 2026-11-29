@@ -122,8 +122,12 @@ page_head($link ? t('Edit code') : t('New code'), 'codes');
     <p class="side-label"><?= te('Extras, if you like') ?></p>
     <?= feature_card('style-next', 'style', t('Style it'), t('Dots, colors, an emoji or your logo in the middle.'),
         '<input type="hidden" name="style_next" value="1"><p>' . te('Right after saving you pick the look, with a live preview.') . '</p>', (bool) post('style_next')) ?>
-    <?= feature_card('mini-next', 'miniapp', t('Show a mini-app first'), t('A flyer page, sign-up form, poll or ticket button between the scan and the target.'),
-        step_preset_cards(post('preset') ?: null, '', true) . '<p class="fc-foot">' . te('You set it up right after saving.') . '</p>', post('preset') !== '', t('New')) ?>
+    <?php $postedPreset = post('preset'); $ticketPicked = in_array($postedPreset, STEP_TICKET_PRESETS, true); ?>
+    <?= feature_card('tickets-next', 'tickets', t('Sell tickets'), t('Your shop link, or sell right here with a QR ticket.'),
+        '<p>' . te('Where do people pay?') . '</p>' . step_preset_cards($ticketPicked ? $postedPreset : null, '', true, '', 'tickets')
+        . '<p class="fc-foot">' . te('You set it up right after saving.') . '</p>', $ticketPicked, t('New'), 'extras') ?>
+    <?= feature_card('mini-next', 'miniapp', t('Show a mini-app first'), t('A flyer page, sign-up form or poll between the scan and the target.'),
+        step_preset_cards(!$ticketPicked && $postedPreset !== '' ? $postedPreset : null, '', true) . '<p class="fc-foot">' . te('You set it up right after saving.') . '</p>', !$ticketPicked && $postedPreset !== '', '', 'extras') ?>
   </aside>
   <?php endif; ?>
 </form>

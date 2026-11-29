@@ -73,9 +73,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'save') {
         [$new, $errors] = step_from_post();
         if ($new['type'] === 'ticket') {
-            if (!$sellerProfile) $errors[] = t('Add your seller name, address and contact email before selling.');
+            // payout set up right here (once, for all codes); saving works without it: the ticket is "not on sale yet"
+            $payoutEditable = empty($user['impersonator_id']);
+            if ($payoutEditable && isset($_POST['paypal_email'])) {
+                $pp = post('paypal_email');
+                if ($pp !== '' && (!filter_var($pp, FILTER_VALIDATE_EMAIL) || strlen($pp) > 254)) $errors[] = t('Enter your PayPal account email.');
+                elseif ($pp !== '' && $pp !== (string) $user['paypal_email']) { q('UPDATE users SET paypal_email = ? WHERE id = ?', [$pp, $user['id']]); $user['paypal_email'] = $pp; }
+            }
+            if ($payoutEditable && isset($_POST['seller_name'])) {
+                [$newProfile, $sellerError] = seller_profile_from_post();
+                if ($sellerError) $errors[] = $sellerError;
+                elseif ($newProfile) { seller_profile_save((int) $user['id'], $newProfile); $sellerProfile = $newProfile; }
+            }
             if ($new['config']['offer_invoice'] && ($sellerProfile['vat_mode'] ?? 'private') === 'private') $errors[] = t('Complete your business invoice details first.');
-            if (!$user['paypal_email']) $errors[] = t('Set up your PayPal account before adding a ticket.');
             $skipUrl = post('ticket_skip_url', (string)$link['target_url']);
             if ($skipUrl !== '' && !valid_url($skipUrl)) $errors[] = t('Needs to be a full http(s):// URL.');
             $new['required'] = $skipUrl !== '' && isset($_POST['ticket_block_skip']) ? 1 : 0;
@@ -108,6 +118,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $saved['config']['image'] = $res;
                 q('UPDATE steps SET config = ? WHERE id = ?', [json_encode($saved['config'], JSON_UNESCAPED_UNICODE), $saved['id']]);
             }
+            if ($new['type'] === 'ticket' && ($missing = ticket_payout_missing($user, $sellerProfile))) {
+                flash(t('Saved. Not on sale yet: add {what}.', ['what' => implode(' ' . t('and') . ' ', $missing)]), 'err');
+                redirect($self . '#getting-paid');
+            }
             flash($step ? t('Mini-app saved.') : t('Mini-app created. Scan your code to try it.'));
             redirect($self);
         }
@@ -139,24 +153,33 @@ page_head(t('Mini-app') . ' · ' . $link['title'], 'codes');
 
 <?php if ($errors): ?><div class="notice err"><?= e(implode(' ', $errors)) ?></div><?php endif; ?>
 
-<?php $await = !$form && !isset($presets[$_GET['preset'] ?? '']); // new mini-app: the form opens once a preset (or a blank type) is picked ?>
-<div class="step-editor-grid">
+<?php $await = !$form && !isset($presets[$_GET['preset'] ?? '']); // new mini-app: the form opens once a preset (or a blank type) is picked
+// ticket mode: the two ways to sell tickets instead of all presets
+$ticketMode = !isset($_GET['all']) && (isset($_GET['tickets']) || in_array($_GET['preset'] ?? '', STEP_TICKET_PRESETS, true) || step_ticket_way($form) !== '');
+$checkedPreset = ($cfg['preset'] ?? '') ?: ($type === 'ticket' ? 'tickets' : null); ?>
+<div class="step-editor-grid<?= $ticketMode ? ' ticket-mode' : '' ?>">
 <aside class="step-presets">
+  <?php if ($ticketMode): ?>
+  <h3 class="side-label"><?= te('Where do people pay?') ?></h3>
+  <?= step_preset_cards($checkedPreset, 'step-editor', false, '', 'tickets') ?>
+  <p class="fc-foot"><a href="<?= e($self) ?>&amp;all=1">← <?= te('Other mini-apps') ?></a></p>
+  <?php else: ?>
   <h3 class="side-label"><?= te('Start from a preset') ?></h3>
-  <?= step_preset_cards($cfg['preset'] ?? null, 'step-editor') ?>
-  <p class="blank-start"<?= $await ? '' : ' hidden' ?>><span><?= te('or start blank:') ?></span>
+  <?= step_preset_cards($checkedPreset, 'step-editor', false, '', 'all', $self . '&tickets=1') ?>
+  <?php endif; ?>
+  <p class="blank-start"<?= $await && !$ticketMode ? '' : ' hidden' ?>><span><?= te('or start blank:') ?></span>
     <?php foreach (STEP_TYPES as $t): ?><button type="button" class="button small ghost" data-blank="<?= $t ?>"><?= e(step_type_label($t)) ?></button><?php endforeach; ?></p>
 </aside>
 
 <div class="step-main">
 <div class="step-wait"<?= $await ? '' : ' hidden' ?>>
-  <?= step_preset_art('miniapp') ?>
-  <p><b><?= te('Pick a preset to start.') ?></b><br><?= te('You can change every text and field afterwards.') ?></p>
+  <?= step_preset_art($ticketMode ? 'tickets' : 'miniapp') ?>
+  <p><b><?= $ticketMode ? te('Where do people pay? Pick one.') : te('Pick a preset to start.') ?></b><br><?= te('You can change every text and field afterwards.') ?></p>
 </div>
 <form method="post" enctype="multipart/form-data" class="step-editor" id="step-editor"<?= $await ? ' hidden' : '' ?>>
   <?= csrf_field() ?><input type="hidden" name="action" value="save">
 
-  <fieldset>
+  <fieldset<?= $ticketMode ? ' hidden' : '' ?>>
     <legend><?= te('Type') ?></legend>
     <div class="choices">
       <?php foreach (STEP_TYPES as $t): ?>
@@ -229,23 +252,34 @@ page_head(t('Mini-app') . ' · ' . $link['title'], 'codes');
         <input id="ticket-skip-url" name="ticket_skip_url" type="url" value="<?= e(post('ticket_skip_url', (string)$link['target_url'])) ?>" placeholder="https://">
         <label class="field check"><span><input type="checkbox" name="ticket_block_skip" value="1"<?= !empty($form['required']) ? ' checked' : '' ?>> <?= te('Block skipping to this URL') ?></span></label></div>
     </div>
-    <?php if (!$sellerProfile): ?><p><a href="/app/account.php#billing"><?= te('Add your seller name, address and contact email before selling.') ?></a></p><?php endif; ?>
-    <details<?= !empty($cfg['offer_invoice']) ? ' open' : '' ?>><summary><?= te('Optional invoice settings') ?></summary>
-      <p><a href="/app/account.php#billing"><?= te('Seller details') ?></a></p>
+    <?php $missing = ticket_payout_missing($user, $sellerProfile); $payoutEditable = empty($user['impersonator_id']); ?>
+    <fieldset class="getting-paid" id="getting-paid">
+      <legend><?= te('Getting paid') ?></legend>
+      <p class="tk-status <?= $missing ? 'draft' : 'ready' ?>"><?= $missing ? te('Not on sale yet: add {what}. You can save anyway.', ['what' => implode(' ' . t('and') . ' ', $missing)]) : te('Ready to sell. Payments go to {email}.', ['email' => $user['paypal_email']]) ?></p>
+      <?php if (!$payoutEditable): ?>
+        <p class="field-hint"><?= te('Only the account owner can change the payout details.') ?></p>
+      <?php else: ?>
+        <details class="payout-part"<?= empty($user['paypal_email']) ? ' open' : '' ?>><summary><b>PayPal</b> <small><?= $user['paypal_email'] ? e($user['paypal_email']) : te('missing') ?></small></summary>
+          <label class="field"><?= te('PayPal account email') ?><input name="paypal_email" type="email" maxlength="254" value="<?= e(post('paypal_email', (string) $user['paypal_email'])) ?>" placeholder="you@example.com"></label>
+          <p class="field-hint"><?= te('Buyers pay into this PayPal account directly. qr never holds the money. Saved once for all your codes.') ?></p>
+        </details>
+        <details class="payout-part"<?= !$sellerProfile ? ' open' : '' ?>><summary><b><?= te('Who is selling') ?></b> <small><?= $sellerProfile ? e($sellerProfile['seller_name']) : te('missing') ?></small></summary>
+          <?= seller_profile_fields($sellerProfile ?: [], $user) ?>
+          <p class="field-hint"><?= te("The ticket page shows only the name. Address and email go on the buyer's receipt.") ?></p>
+        </details>
+      <?php endif; ?>
+    </fieldset>
+    <details<?= !empty($cfg['offer_invoice']) ? ' open' : '' ?>><summary><?= te('Event date & invoices') ?></summary>
       <label class="field"><?= te('Event date') ?><input type="date" name="ticket_date" value="<?= e($cfg['service_date'] ?? '') ?>"></label>
       <label><input type="checkbox" name="offer_invoice" value="1"<?= !empty($cfg['offer_invoice']) ? ' checked' : '' ?>> <?= te('Offer invoices for this Austrian domestic sale') ?></label>
     </details>
-    <p><?= $user['paypal_email'] ? te('Payments go to') . ' ' . e($user['paypal_email']) : te('Set up PayPal to start selling.') ?></p>
-    <p><a class="button small ghost" href="/app/account.php#paypal"><?= te('PayPal account email') ?></a>
-      <a class="button small ghost" href="/app/orders.php"><?= te('Manage orders') ?></a></p>
   </div>
   <div class="type-panel" data-type="info">
     <div class="form-grid">
       <div class="field"><label for="st-bl"><?= te('Button text') ?></label><input id="st-bl" name="button_label" value="<?= e($cfg['button_label'] ?? '') ?>" placeholder="<?= te('Buy ticket') ?>"></div>
       <div class="field"><label for="st-bu"><?= te('Button link') ?></label><input id="st-bu" name="button_url" value="<?= e($cfg['button_url'] ?? 'https://') ?>"></div>
     </div>
-    <p class="field-hint"><?= te('To sell tickets here, set up PayPal and select Sell ticket.') ?>
-      <a href="/app/account.php#paypal"><?= te('Set up PayPal') ?></a> · <a href="/app/orders.php"><?= te('Manage orders') ?></a></p>
+    <p class="field-hint"><?= te('Want to sell the tickets right here, with a QR ticket for the door?') ?> <a href="<?= e($self) ?>&amp;tickets=1"><?= te('Sell tickets') ?> →</a></p>
   </div>
 
   <div class="field check" id="skip-required"><label><input type="checkbox" name="required" value="1"<?= !empty($form['required']) ? ' checked' : '' ?>> <?= te('Required: people cannot skip to the target') ?></label></div>
@@ -272,7 +306,7 @@ page_head(t('Mini-app') . ' · ' . $link['title'], 'codes');
 <div class="step-side" id="responses">
   <h3><?= te('Responses') ?> <span class="badge"><?= $total ?></span></h3>
   <?php if ($step['type'] === 'ticket'): ?>
-    <a href="/app/orders.php"><?= te('Orders') ?></a>
+    <p><a class="button small" href="/app/ticket-scan.php?link=<?= $id ?>"><?= te('Door scanner') ?></a> <a class="button small ghost" href="/app/orders.php?link=<?= $id ?>"><?= te('Orders') ?></a></p>
   <?php elseif ($step['type'] === 'page' || $step['type'] === 'info'): ?>
     <p class="hint"><?= te('This type has no answers. Its visits are counted in the code stats.') ?></p>
   <?php elseif ($step['type'] === 'poll'): [$counts, $sum] = step_poll_results($step); ?>
@@ -310,7 +344,8 @@ page_head(t('Mini-app') . ' · ' . $link['title'], 'codes');
 
 <script>
 window.STEP_PRESETS = <?= json_encode(array_map(fn($p) => array_diff_key($p, ['label' => 1]), $presets), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
-<?php if (!$step && isset($presets[$_GET['preset'] ?? ''])): ?>
+<?php // a preset from the link fills a new mini-app; a ticket preset may also replace another kind of mini-app
+if (isset($presets[$_GET['preset'] ?? '']) && (!$step || (in_array($_GET['preset'], STEP_TICKET_PRESETS, true) && step_ticket_way($step) === ''))): ?>
 window.STEP_INIT_PRESET = <?= json_encode($_GET['preset']) ?>;
 <?php endif; ?>
 </script>
