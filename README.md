@@ -1,5 +1,7 @@
 # qr
 
+[![qr MCP connector](https://glama.ai/mcp/connectors/io.github.mandymozart/qr/badges/score.svg)](https://glama.ai/mcp/connectors/io.github.mandymozart/qr)
+
 Tiny QR code generator and link tracker. Plain PHP + MariaDB, no framework.
 
 - `https://qr.viennastruggle.at/?c=CODE` → logs the scan, redirects to the target
