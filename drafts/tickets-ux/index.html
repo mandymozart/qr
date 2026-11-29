@@ -1,0 +1,833 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>qr · draft: tickets flow (issue #2)</title>
+<!-- The real app styles, untouched. Everything draft-only lives in the <style> below (prefix .tk- / .dn-). -->
+<link rel="stylesheet" href="../../app/assets/app.css">
+<link rel="stylesheet" href="../../app/assets/street.css">
+<link rel="stylesheet" href="../../app/assets/street-app.css">
+<style>
+  /* ================= draft chrome (not part of the product) ================= */
+  .dn-bar { position: sticky; top: 0; z-index: 200; display: flex; gap: 6px; align-items: center; padding: 8px 12px; background: #170a2c; color: #fff; font: 600 13px/1.2 "Source Sans 3", sans-serif; overflow-x: auto; white-space: nowrap; height: 44px; box-sizing: border-box; scrollbar-width: none; }
+  .dn-bar::-webkit-scrollbar { display: none; }
+  .dn-bar b { font-weight: 800; margin-right: 6px; }
+  .dn-bar a { color: #fff; text-decoration: none; padding: 6px 11px; border: 2px solid #5b4a80; border-radius: 999px; }
+  .dn-bar a.on { background: #ffc23d; color: #170a2c; border-color: #ffc23d; }
+  .dn-bar .dn-sp { flex: 1 0 12px; }
+  .dn-note { margin: 0 0 22px; padding: 12px 14px; border: 2px dashed #170a2c; border-radius: 12px; background: #fff; font: 500 14px/1.45 "Source Sans 3", sans-serif; max-width: 62rem; }
+  .dn-note b { font-weight: 800; }
+  .dn-note .dn-tag { display: inline-block; font: 800 11px/1 "Source Sans 3", sans-serif; letter-spacing: .08em; text-transform: uppercase; background: #170a2c; color: #fff; border-radius: 4px; padding: 4px 6px; margin-right: 6px; vertical-align: 1px; }
+  .dn-note ul { margin: 6px 0 0; padding-left: 1.1rem; }
+  .dn-switch { display: inline-flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .dn-switch button { font: 700 13px "Source Sans 3", sans-serif; padding: 5px 10px; border: 2px solid #170a2c; border-radius: 999px; background: #fff; color: #170a2c; cursor: pointer; }
+  .dn-switch button[aria-pressed="true"] { background: #170a2c; color: #fff; }
+  .screen { display: none; }
+  .screen.on { display: block; }
+  .street.app .topbar { top: 44px; } /* below the draft bar */
+  .street.app .content { min-width: 0; }
+
+  /* ================= proposed additions (would move to street.css) ================= */
+  /* the two ways to sell: the existing preset-card component, as a radio pair */
+  .street .tk-q { font-weight: 800; margin: 0 0 10px; font-size: 15px; }
+  .street .tk-reveal { margin-top: 14px; }
+  .street .tk-reveal .field { margin-bottom: 8px; }
+  .street .tk-reveal .field-hint { padding-left: 0; }
+  /* status line inside a card / box */
+  .street .tk-status { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 0 0 12px; font-weight: 700; font-size: 14px; }
+  .street .tk-dot { width: 14px; height: 14px; border: 3px solid var(--ink); border-radius: 50%; background: var(--green); flex: none; }
+  .street .tk-dot.wait { background: var(--yellow); }
+  .street .tk-dot.off { background: #fff; }
+  /* three small numbers in the tickets card */
+  .street .tk-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 14px; }
+  .street .tk-nums div { border: 3px solid var(--ink); border-radius: 14px; padding: 8px 6px 6px; text-align: center; background: var(--paper); }
+  .street .tk-nums b { display: block; font: 400 26px/1 "Permanent Marker", cursive; }
+  .street .tk-nums small { font-weight: 800; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+  .street .tk-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+  .street .tk-quiet { font-size: 13px; margin: 12px 0 0; }
+  .street .tk-quiet a { color: var(--ink); font-weight: 700; }
+  /* setup page: sections in the middle column */
+  .street .tk-box { background: #fff; border: 4px solid var(--ink); border-radius: 20px; box-shadow: 5px 5px 0 var(--ink); padding: 16px 16px 6px; margin-bottom: 18px; }
+  .street .tk-box > h3 { font: 400 24px/1.1 "Permanent Marker", cursive; margin: 0 0 4px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .street .tk-box > p.hint { margin: 0 0 12px; font-size: 14px; }
+  .street .tk-n { display: inline-grid; place-items: center; width: 30px; height: 30px; border: 3px solid var(--ink); border-radius: 50%; background: var(--yellow); font: 400 17px/1 "Permanent Marker", cursive; flex: none; }
+  .street .tk-n.ok { background: var(--green); }
+  .street .tk-extras { display: flex; flex-direction: column; gap: 14px; margin-bottom: 18px; }
+  .street .tk-extras .feature-card > summary { grid-template-columns: 1fr 30px; padding: 10px 12px 10px 14px; }
+  .street .tk-later { opacity: .6; }
+  .street .tk-later > summary { cursor: default; }
+  .street .tk-soon { display: inline-block; font: 800 11px/1 "Source Sans 3", sans-serif; letter-spacing: .08em; text-transform: uppercase; border: 2px dashed var(--ink); border-radius: 999px; padding: 3px 7px; margin-left: 6px; vertical-align: 2px; }
+  /* payout providers: same debossed choice as everywhere */
+  .street .tk-pay { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+  .street .tk-pay label { position: relative; display: block; cursor: pointer; }
+  .street .tk-pay input { position: absolute; opacity: 0; pointer-events: none; }
+  .street .tk-pay span { display: block; height: 100%; border: 3px solid var(--ink); border-radius: 16px; padding: 10px 12px; background: #fff; box-shadow: 4px 4px 0 var(--ink); transition: transform .12s ease, box-shadow .12s ease; }
+  .street .tk-pay span b { display: block; font-weight: 800; }
+  .street .tk-pay span small { display: block; font-size: 12.5px; line-height: 1.3; margin-top: 2px; }
+  .street .tk-pay label:hover span { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--ink); }
+  .street .tk-pay input:checked + span { transform: translate(4px, 4px); background: var(--yellow); box-shadow: inset 3px 3px 0 rgba(23, 10, 44, .55); }
+  .street .tk-pay input:focus-visible + span { outline: 3px solid var(--blue); outline-offset: 3px; }
+  /* phone gallery */
+  .street .tk-phones { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 34px 26px; align-items: start; margin-top: 8px; }
+  .street .tk-phones figure { margin: 0; }
+  .street .tk-phones figcaption { text-align: center; margin: 14px auto 0; max-width: 17rem; font-size: 14px; line-height: 1.4; }
+  .street .tk-phones figcaption b { display: block; font: 400 20px/1.1 "Permanent Marker", cursive; margin-bottom: 4px; }
+  .street .phone-screen .tk-when { display: inline-block; font-weight: 800; font-size: 12px; background: var(--yellow); border: 2px solid var(--ink); border-radius: 999px; padding: 2px 9px; margin-bottom: 10px; }
+  .street .phone-screen .tk-fine { font-size: 11.5px; line-height: 1.35; text-align: center; margin: 10px 0 0; }
+  .street .phone-screen details { font-size: 12px; font-weight: 700; margin: 10px 0 0; }
+  .street .phone-screen details summary { cursor: pointer; }
+  .street .tk-qr { display: block; width: 62%; margin: 4px auto 8px; border: 3px solid var(--ink); border-radius: 12px; background: #fff; padding: 6px; }
+  .street .tk-code { text-align: center; font: 700 13px/1.3 "Source Code Pro", monospace; letter-spacing: .08em; }
+  .street .tk-cam { background: #241a36; border-radius: 24px; min-height: 26rem; padding: 16px; display: flex; flex-direction: column; gap: 12px; color: #fff; font-size: 13px; }
+  .street .tk-cam .tk-frame { flex: 1; min-height: 9rem; border: 3px solid #fff; border-radius: 16px; display: grid; place-items: center; text-align: center; padding: 10px; opacity: .85; }
+  .street .tk-result { border: 3px solid var(--ink); border-radius: 16px; padding: 10px 12px; color: var(--ink); font-weight: 700; }
+  .street .tk-result b { display: block; font: 400 24px/1.1 "Permanent Marker", cursive; }
+  .street .tk-result.ok { background: var(--green); }
+  .street .tk-result.no { background: var(--red); color: #fff; }
+  .street .tk-soldout { display: block; text-align: center; font-weight: 800; border: 3px dashed var(--ink); border-radius: 999px; padding: 8px 12px; margin-top: 10px; background: #fff; }
+  /* empty state on the Tickets (today: Orders) page */
+  .street .tk-empty { display: grid; grid-template-columns: 11rem 1fr; gap: 22px; align-items: center; background: #fff; border: 4px solid var(--ink); border-radius: 22px; box-shadow: 6px 6px 0 var(--ink); padding: 20px; max-width: 46rem; }
+  .street .tk-empty .preset-art { width: 100%; height: auto; border: 3px solid var(--ink); border-radius: 14px; display: block; }
+  .street .tk-empty h3 { font: 400 28px/1.1 "Permanent Marker", cursive; margin: 0 0 6px; }
+  .street .tk-empty ol { margin: 8px 0 14px; padding-left: 1.2rem; font-weight: 600; }
+  .street .tk-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .street .tk-chips span, .street .tk-chips a { border: 3px solid var(--ink); border-radius: 999px; padding: 4px 12px; font-weight: 800; font-size: 14px; background: #fff; color: var(--ink); text-decoration: none; }
+  .street .tk-chips a { background: var(--yellow); box-shadow: 3px 3px 0 var(--ink); }
+  .street .tk-nudge { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; border: 3px dashed var(--ink); border-radius: 16px; padding: 10px 14px; background: #fff; max-width: 46rem; font-weight: 600; }
+  .street .edit-form .form-actions { flex-wrap: wrap; } /* the longer "… and set up tickets" button must wrap on phones */
+  /* tickets stands out inside the mini-app list too: one wide tile on top of the grid */
+  .street .preset-cards .tk-feature { grid-column: 1 / -1; }
+  .street .tk-feature .pc-body { flex-direction: row; align-items: center; background: var(--yellow); }
+  .street .tk-feature .preset-art { width: min(42%, 8.5rem); flex: none; border-bottom: 0; border-right: 3px solid var(--ink); }
+  .street .tk-feature .pc-label { padding-top: 0; font-size: 15px; }
+  .street .tk-feature .pc-hint { padding-bottom: 0; opacity: 1; }
+  .street .tk-star { font: 800 10px/1 "Source Sans 3", sans-serif; font-style: normal; letter-spacing: .08em; text-transform: uppercase; background: var(--red); color: #fff; border: 2px solid var(--ink); border-radius: 999px; padding: 2px 6px; margin-left: 4px; vertical-align: 2px; }
+  .street h3.tk-h { font: 400 26px/1.1 "Permanent Marker", cursive; margin: 34px 0 10px; }
+  .street .tk-nav-ico { width: 34px; height: 24px; display: block; }
+  @media (max-width: 600px) {
+    .street .tk-empty { grid-template-columns: 1fr; }
+    .street .tk-empty .preset-art { max-width: 11rem; }
+    .street .tk-pay { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body class="street app">
+
+<!-- ============ shared SVG: dancing figures (menu) + preset illustrations ============ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <g id="pose-jump"><path d="M100 82 L100 150 M100 96 L62 58 L44 26 M100 96 L140 62 L160 30 M100 150 L70 190 L52 230 M100 150 L132 188 L152 226" stroke="#170a2c" stroke-width="36" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="100" cy="44" r="27" fill="#170a2c"/><path d="M100 82 L100 150 M100 96 L62 58 L44 26 M100 96 L140 62 L160 30 M100 150 L70 190 L52 230 M100 150 L132 188 L152 226" stroke="currentColor" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="100" cy="44" r="20" fill="currentColor"/></g>
+  <g id="pose-run"><path d="M108 84 L94 150 M104 100 L146 86 L168 104 M104 100 L66 118 L46 98 M94 150 L136 176 L150 220 M94 150 L66 186 L32 196" stroke="#170a2c" stroke-width="36" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="112" cy="46" r="27" fill="#170a2c"/><path d="M108 84 L94 150 M104 100 L146 86 L168 104 M104 100 L66 118 L46 98 M94 150 L136 176 L150 220 M94 150 L66 186 L32 196" stroke="currentColor" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="112" cy="46" r="20" fill="currentColor"/></g>
+  <g id="pose-hold"><path d="M100 82 L104 152 M102 98 L140 112 L170 96 M102 98 L64 120 L40 100 M104 152 L80 196 L84 236 M104 152 L130 194 L124 234" stroke="#170a2c" stroke-width="36" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="98" cy="44" r="27" fill="#170a2c"/><path d="M100 82 L104 152 M102 98 L140 112 L170 96 M102 98 L64 120 L40 100 M104 152 L80 196 L84 236 M104 152 L130 194 L124 234" stroke="currentColor" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="98" cy="44" r="20" fill="currentColor"/></g>
+  <!-- copied 1:1 from step_preset_art() in lib/preset-art.php -->
+  <symbol id="art-newsletter" viewBox="0 0 160 110"><rect width="160" height="110" fill="var(--green)"/><g fill="none" stroke="var(--ink)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M30 40 L18 35 M28 57 L14 57 M30 74 L18 79" stroke-width="4"/><rect x="40" y="32" width="80" height="54" rx="7" fill="#fff"/><path d="M40 37 L80 64 L120 37"/><path d="M117 41 C101 30 102 15 111 15 C115 15 117 18 117 20 C117 18 119 15 123 15 C132 15 133 30 117 41 Z" fill="var(--red)" stroke-width="4"/><path d="M136 18 L144 12 M138 30 L148 31" stroke-width="4"/></g></symbol>
+  <symbol id="art-registration" viewBox="0 0 160 110"><rect width="160" height="110" fill="var(--orange)"/><g fill="none" stroke="var(--ink)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M30 38 L16 38 M26 52 L10 52 M30 66 L16 66 M134 38 L146 34 M134 56 L148 56" stroke-width="4"/><rect x="42" y="22" width="76" height="66" rx="8" fill="#fff"/><path d="M42 38 V30 A8 8 0 0 1 50 22 H110 A8 8 0 0 1 118 30 V38 Z" fill="var(--blue)"/><circle cx="51" cy="31" r="3" fill="#fff" stroke-width="3"/><circle cx="109" cy="31" r="3" fill="#fff" stroke-width="3"/><text x="80" y="78" text-anchor="middle" font-family="'Permanent Marker', Impact, sans-serif" font-size="36" fill="var(--ink)" stroke="none">27</text></g></symbol>
+  <symbol id="art-survey" viewBox="0 0 160 110"><rect width="160" height="110" fill="var(--blue)"/><g fill="none" stroke="var(--ink)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M30 18 H90 A10 10 0 0 1 100 28 V60 A10 10 0 0 1 90 70 H52 L38 84 V70 H30 A10 10 0 0 1 20 60 V28 A10 10 0 0 1 30 18 Z" fill="#fff"/><text x="60" y="61" text-anchor="middle" font-family="'Permanent Marker', Impact, sans-serif" font-size="38" fill="var(--ink)" stroke="none">?</text><path d="M116 42 H134 A8 8 0 0 1 142 50 V66 A8 8 0 0 1 134 74 H132 L134 86 L120 74 H116 A8 8 0 0 1 108 66 V50 A8 8 0 0 1 116 42 Z" fill="var(--yellow)"/><text x="125" y="70" text-anchor="middle" font-family="'Permanent Marker', Impact, sans-serif" font-size="24" fill="var(--ink)" stroke="none">!</text><path d="M112 22 L118 14 M124 28 L134 22" stroke-width="4"/></g></symbol>
+  <symbol id="art-photo" viewBox="0 0 160 110"><rect width="160" height="110" fill="var(--pink)"/><g fill="none" stroke="var(--ink)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M60 36 L68 24 H92 L100 36" fill="var(--yellow)"/><rect x="34" y="36" width="92" height="56" rx="10" fill="#fff"/><circle cx="80" cy="64" r="19" fill="var(--green)"/><circle cx="80" cy="64" r="8" fill="var(--ink)" stroke="none"/><circle cx="76" cy="60" r="2.5" fill="#fff" stroke="none"/><rect x="106" y="43" width="12" height="7" rx="2" fill="var(--yellow)" stroke-width="3"/><path d="M126 26 L134 17 M132 36 L144 34 M118 20 L120 9 M30 48 L20 44 M30 64 L18 64 M30 80 L20 84" stroke-width="4"/></g></symbol>
+  <symbol id="art-poll" viewBox="0 0 160 110"><rect width="160" height="110" fill="var(--yellow)"/><g fill="none" stroke="var(--ink)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><rect x="36" y="58" width="22" height="32" rx="3" fill="var(--blue)"/><rect x="69" y="36" width="22" height="54" rx="3" fill="var(--red)"/><rect x="102" y="48" width="22" height="42" rx="3" fill="var(--green)"/><path d="M24 92 H136"/><path d="M80 6 L82.6 12.4 L89.5 12.9 L84.3 17.4 L85.9 24.1 L80 20.5 L74.1 24.1 L75.7 17.4 L70.5 12.9 L77.4 12.4 Z" fill="#fff" stroke-width="3.5"/><path d="M62 14 L54 8 M98 14 L106 8 M60 28 L50 28 M100 28 L110 28" stroke-width="4"/></g></symbol>
+  <symbol id="art-flyer" viewBox="0 0 160 110"><rect width="160" height="110" fill="var(--blue)"/><g fill="none" stroke="var(--ink)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M32 34 L20 30 M30 54 L16 54 M32 74 L20 78 M128 34 L140 30 M130 54 L144 54 M128 74 L140 78" stroke-width="4"/><g transform="rotate(-6 80 56)"><rect x="48" y="14" width="64" height="84" rx="4" fill="#fff"/><path d="M58 58 A22 22 0 0 1 102 58 Z" fill="var(--orange)"/><path d="M58 66 H102 M64 76 H96 M70 86 H90" stroke-width="4"/><rect x="68" y="8" width="24" height="11" fill="var(--pink)" stroke-width="3" transform="rotate(4 80 13)"/></g></g></symbol>
+  <symbol id="art-tickets" viewBox="0 0 160 110"><rect width="160" height="110" fill="var(--red)"/><g fill="none" stroke="var(--ink)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(-8 80 56)"><path d="M30 36 H130 V48 A8 8 0 0 0 130 64 V76 H30 V64 A8 8 0 0 0 30 48 Z" fill="var(--yellow)"/><path d="M104 40 V72" stroke-width="4" stroke-dasharray="1 8"/><path d="M66 44 L69.3 51.8 L77.4 52.3 L71.1 57.6 L73.1 65.5 L66 61.1 L58.9 65.5 L60.9 57.6 L54.6 52.3 L62.7 51.8 Z" fill="#fff" stroke-width="3.5"/></g><path d="M40 22 L34 12 M58 18 L56 8 M120 92 L126 102 M102 96 L104 106" stroke-width="4"/></g></symbol>
+  <symbol id="art-style" viewBox="0 0 160 110"><rect width="160" height="110" fill="var(--pink)"/><g fill="none" stroke="var(--ink)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><rect x="38" y="14" width="66" height="66" rx="8" fill="#fff"/><rect x="46" y="22" width="16" height="16" rx="4" fill="var(--blue)" stroke-width="4"/><rect x="80" y="22" width="16" height="16" rx="4" fill="var(--blue)" stroke-width="4"/><rect x="46" y="56" width="16" height="16" rx="4" fill="var(--blue)" stroke-width="4"/><g fill="var(--ink)" stroke="none"><circle cx="72" cy="48" r="3.5"/><circle cx="86" cy="48" r="3.5"/><circle cx="72" cy="62" r="3.5"/><circle cx="80" cy="70" r="3.5"/><circle cx="94" cy="60" r="3.5"/></g><path d="M142 26 L116 70" stroke-width="9"/><path d="M116 70 C106 74 102 86 98 98 C112 96 122 88 122 76 Z" fill="var(--yellow)" stroke-width="4"/><circle cx="28" cy="94" r="7" fill="var(--yellow)" stroke-width="4"/><path d="M128 98 L136 104 M140 88 L150 90 M24 30 L14 26 M26 46 L12 46" stroke-width="4"/></g></symbol>
+  <symbol id="art-miniapp" viewBox="0 0 160 110"><rect width="160" height="110" fill="var(--green)"/><g fill="none" stroke="var(--ink)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><rect x="56" y="8" width="48" height="94" rx="10" fill="#fff"/><path d="M72 16 H88" stroke-width="4"/><path d="M65 32 H95 M65 42 H88" stroke-width="4"/><rect x="65" y="52" width="30" height="10" rx="3" fill="var(--yellow)" stroke-width="3.5"/><rect x="64" y="72" width="32" height="13" rx="6.5" fill="var(--red)" stroke-width="4"/><path d="M44 30 L32 24 M42 52 L28 52 M44 74 L32 80 M116 30 L128 24 M118 52 L132 52 M116 74 L128 80" stroke-width="4"/></g></symbol>
+
+  <!-- NEW illustrations for this proposal, same recipe as step_preset_art(): 160x110, flat bg, 5px ink outline, motion lines -->
+  <symbol id="art-shop" viewBox="0 0 160 110"><rect width="160" height="110" fill="var(--blue)"/>
+    <g fill="none" stroke="var(--ink)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="46" y="44" width="68" height="50" fill="#fff"/>
+      <path d="M40 42 L48 20 H112 L120 42 Z" fill="var(--yellow)"/>
+      <path d="M40 42 A10 10 0 0 0 60 42 A10 10 0 0 0 80 42 A10 10 0 0 0 100 42 A10 10 0 0 0 120 42" fill="var(--pink)"/>
+      <rect x="90" y="64" width="16" height="30" fill="var(--green)" stroke-width="4"/>
+      <path d="M54 64 H80 V69 A3 3 0 0 0 80 75 V80 H54 V75 A3 3 0 0 0 54 69 Z" fill="var(--yellow)" stroke-width="3.5"/>
+      <path d="M128 26 L146 12 M135 10 H148 V23" stroke-width="4"/>
+      <path d="M32 58 L20 54 M30 74 L16 74 M32 90 L20 94" stroke-width="4"/>
+    </g></symbol>
+  <symbol id="art-here" viewBox="0 0 160 110"><rect width="160" height="110" fill="var(--green)"/>
+    <g fill="none" stroke="var(--ink)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="50" y="8" width="48" height="94" rx="10" fill="#fff"/>
+      <path d="M66 16 H82" stroke-width="4"/>
+      <path d="M57 28 H91 V35 A4 4 0 0 0 91 43 V50 H57 V43 A4 4 0 0 0 57 35 Z" fill="var(--yellow)" stroke-width="3.5"/>
+      <g fill="var(--ink)" stroke="none"><rect x="59" y="60" width="10" height="10" rx="2"/><rect x="79" y="60" width="10" height="10" rx="2"/><rect x="59" y="80" width="10" height="10" rx="2"/><rect x="72" y="73" width="5" height="5"/><rect x="80" y="80" width="5" height="5"/><rect x="86" y="86" width="4" height="4"/></g>
+      <circle cx="124" cy="36" r="15" fill="var(--yellow)" stroke-width="4"/>
+      <text x="124" y="44" text-anchor="middle" font-family="'Permanent Marker', Impact, sans-serif" font-size="22" fill="var(--ink)" stroke="none">€</text>
+      <path d="M38 30 L26 24 M36 52 L22 52 M38 74 L26 80 M112 64 L124 70 M110 80 L120 90" stroke-width="4"/>
+    </g></symbol>
+  <symbol id="art-door" viewBox="0 0 160 110"><rect width="160" height="110" fill="var(--orange)"/>
+    <g fill="none" stroke="var(--ink)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+      <g transform="rotate(-8 80 56)">
+        <path d="M34 36 H134 V48 A8 8 0 0 0 134 64 V76 H34 V64 A8 8 0 0 0 34 48 Z" fill="#fff"/>
+        <path d="M108 40 V72" stroke-width="4" stroke-dasharray="1 8"/>
+      </g>
+      <circle cx="68" cy="58" r="20" fill="var(--green)"/>
+      <path d="M58 58 L66 66 L79 50"/>
+      <path d="M40 24 L34 14 M58 20 L56 10 M124 92 L130 102 M106 96 L108 106" stroke-width="4"/>
+    </g></symbol>
+</defs></svg>
+
+<!-- ============ draft bar ============ -->
+<nav class="dn-bar" aria-label="Draft screens">
+  <b>Draft · tickets flow (#2)</b>
+  <a href="#new">1 New code</a>
+  <a href="#code">2 Code page</a>
+  <a href="#setup">3 Set up tickets</a>
+  <a href="#on">4 Tickets on</a>
+  <a href="#phone">5 On the phone</a>
+  <a href="#else">6 Elsewhere</a>
+  <span class="dn-sp"></span>
+  <span>dashed boxes = notes, not UI</span>
+</nav>
+
+<!-- ============ real app shell (markup as in lib/layout.php) ============ -->
+<header class="topbar">
+  <a class="st-logo" href="#new">q<span>r</span></a>
+  <div class="actions">
+    <span class="lang-switch st"><strong>EN</strong> <a href="#">DE</a></span>
+    <a class="nav-button" href="#">Nordlicht</a>
+    <button class="nav-button">Sign out</button>
+  </div>
+</header>
+<nav class="mobile-nav">
+  <a class="nav-button" href="#new" data-nav="codes">Codes</a>
+  <a class="nav-button" href="#">Campaigns</a>
+  <a class="nav-button" href="#else" data-nav="tickets">Tickets</a>
+  <a class="nav-button" href="#">Stats</a>
+</nav>
+<div class="shell">
+  <aside class="sidebar"><nav><ul>
+    <li><a class="menu-item" href="#new" data-nav="codes"><span class="icon"><svg class="fig" viewBox="0 0 200 250" aria-hidden="true" style="color:var(--red)"><use href="#pose-jump"/></svg></span><div><h4>Codes</h4><p>All your QR links</p></div></a></li>
+    <li><a class="menu-item" href="#"><span class="icon"><svg class="fig" viewBox="0 0 200 250" aria-hidden="true" style="color:var(--blue)"><use href="#pose-run"/></svg></span><div><h4>Campaigns</h4><p>Groups &amp; bulk codes</p></div></a></li>
+    <li><a class="menu-item" href="#else" data-nav="tickets"><span class="icon"><svg class="tk-nav-ico" viewBox="24 26 112 60" aria-hidden="true"><g transform="rotate(-8 80 56)" fill="none" stroke="var(--ink)" stroke-width="7" stroke-linejoin="round"><path d="M30 36 H130 V48 A8 8 0 0 0 130 64 V76 H30 V64 A8 8 0 0 0 30 48 Z" fill="var(--pink)"/></g></svg></span><div><h4>Tickets</h4><p>Sales &amp; check-in</p></div></a></li>
+    <li><a class="menu-item" href="#"><span class="icon"><svg class="fig" viewBox="0 0 200 250" aria-hidden="true" style="color:var(--green)"><use href="#pose-hold"/></svg></span><div><h4>Stats</h4><p>Scans over time</p></div></a></li>
+  </ul></nav></aside>
+
+  <main class="content">
+
+  <!-- =====================================================================
+       1 · NEW CODE  (app/edit.php)
+       ===================================================================== -->
+  <section class="screen" id="s-new" data-nav="codes">
+    <div class="dn-note"><span class="dn-tag">Entry point 1</span>
+      <b>New code.</b> The basics stay untouched: name, link, create. Nothing about tickets is asked unless the card is opened.
+      Tickets is still a mini-app, opt-in like the others, but it gets its own closed card between "Style it" and the mini-app card, and it is the wide first tile inside the mini-app card, instead of tile 7 of 7.
+      Tap the <b>Sell tickets</b> card. It shares the one mini-app slot per code, so opening one card closes the other.
+      <i>DE: "Tickets verkaufen" · "Wo wird bezahlt?" · "Mein Ticketshop" · "Direkt hier verkaufen".</i></div>
+
+    <div class="edit-page">
+    <span class="entity-type">New code</span>
+    <h2 class="entity-title">Create a QR link</h2>
+    <p class="entity-description">The QR code always points to the short link, so you can change the target later without reprinting.</p>
+
+    <form class="edit-form" onsubmit="return false">
+      <div class="field"><label for="n-title">Name</label><input id="n-title" value="Poster Release Show" placeholder="Flyer Westbahnhof"></div>
+      <div class="field"><label for="n-target">Target URL</label><input id="n-target" type="url" placeholder="https://">
+        <div class="field-hint" id="n-target-hint">Optional. Leave empty if the mini-app is the destination.</div></div>
+
+      <details class="more-options"><summary>More options <small>short code, campaign, placement, UTM</small></summary><p class="field-hint">(unchanged)</p></details>
+
+      <div class="form-actions" style="justify-content:flex-start">
+        <a class="button" id="n-create" href="#code">Create code</a>
+        <a class="button ghost" href="#new">Cancel</a>
+      </div>
+
+      <aside class="edit-side">
+        <p class="side-label">Extras, if you like</p>
+
+        <details class="feature-card"><summary>
+          <span class="fc-art"><svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true"><use href="#art-style"/></svg></span>
+          <span class="fc-text"><b>Style it</b><small>Dots, colors, an emoji or your logo in the middle.</small></span>
+          <span class="fc-go" aria-hidden="true"></span></summary>
+          <div class="fc-body"><p>Right after saving you pick the look, with a live preview.</p></div></details>
+
+        <details class="feature-card" id="n-tickets" name="after-scan"><summary><span class="new-badge">New</span>
+          <span class="fc-art"><svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true"><use href="#art-tickets"/></svg></span>
+          <span class="fc-text"><b>Sell tickets</b><small>The ticket mini-app. Link your shop or sell right here.</small></span>
+          <span class="fc-go" aria-hidden="true"></span></summary>
+          <div class="fc-body">
+            <p class="tk-q">Where do people pay?</p>
+            <div class="preset-cards" role="radiogroup" aria-label="Where do people pay?">
+              <label class="preset-card"><input type="radio" name="n-way" value="shop"><span class="pc-body">
+                <svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true"><use href="#art-shop"/></svg>
+                <b class="pc-label">My ticket shop</b><small class="pc-hint">A button to your shop or payment link.</small></span></label>
+              <label class="preset-card"><input type="radio" name="n-way" value="here"><span class="pc-body">
+                <svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true"><use href="#art-here"/></svg>
+                <b class="pc-label">Sell right here</b><small class="pc-hint">QR ticket by email, scan at the door.</small></span></label>
+            </div>
+            <div class="tk-reveal" data-way="shop" hidden>
+              <div class="field"><label for="n-shop">Link to your shop</label><input id="n-shop" type="url" placeholder="https://"></div>
+              <p class="fc-foot">Any shop works. You write the text right after saving.</p>
+            </div>
+            <div class="tk-reveal" data-way="here" hidden>
+              <div class="field"><label for="n-price">Ticket price (EUR)</label><input id="n-price" inputmode="decimal" placeholder="10.00"></div>
+              <p class="fc-foot">Right after saving: text, how you get paid, done.</p>
+            </div>
+          </div></details>
+
+        <details class="feature-card" name="after-scan"><summary>
+          <span class="fc-art"><svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true"><use href="#art-miniapp"/></svg></span>
+          <span class="fc-text"><b>Show a mini-app first</b><small>A flyer page, sign-up form or poll between the scan and the target.</small></span>
+          <span class="fc-go" aria-hidden="true"></span></summary>
+          <div class="fc-body">
+            <div class="preset-cards compact" role="radiogroup">
+              <a class="preset-card tk-feature" href="#new" data-open="n-tickets"><span class="pc-body">
+                <svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true"><use href="#art-tickets"/></svg>
+                <span><b class="pc-label">Sell tickets <i class="tk-star">New</i></b><small class="pc-hint">The mini-app with a till. Has its own card.</small></span></span></a>
+              <label class="preset-card"><input type="radio" name="n-preset"><span class="pc-body"><svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true"><use href="#art-newsletter"/></svg><b class="pc-label">Newsletter</b></span></label>
+              <label class="preset-card"><input type="radio" name="n-preset"><span class="pc-body"><svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true"><use href="#art-registration"/></svg><b class="pc-label">Registration</b></span></label>
+              <label class="preset-card"><input type="radio" name="n-preset"><span class="pc-body"><svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true"><use href="#art-survey"/></svg><b class="pc-label">Survey</b></span></label>
+              <label class="preset-card"><input type="radio" name="n-preset"><span class="pc-body"><svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true"><use href="#art-photo"/></svg><b class="pc-label">Photo upload</b></span></label>
+              <label class="preset-card"><input type="radio" name="n-preset"><span class="pc-body"><svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true"><use href="#art-poll"/></svg><b class="pc-label">Poll</b></span></label>
+              <label class="preset-card"><input type="radio" name="n-preset"><span class="pc-body"><svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true"><use href="#art-flyer"/></svg><b class="pc-label">Flyer page</b></span></label>
+            </div>
+            <p class="fc-foot">You set it up right after saving.</p>
+          </div></details>
+      </aside>
+    </form>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       2 · CODE PAGE, no tickets yet  (app/code.php)
+       ===================================================================== -->
+  <section class="screen" id="s-code" data-nav="codes">
+    <div class="dn-note"><span class="dn-tag">Entry point 2</span>
+      <b>Code page of an existing code.</b> Same card, same place (3rd column on wide screens, below the details on a phone). Here the two ways are links: one tap and you are in the setup.
+      This is also where most organisers will find it, because the poster code usually exists before ticket sales start.</div>
+
+    <div class="code-page">
+    <span class="entity-type">Code</span>
+    <h2 class="entity-title">Poster Release Show <span class="badge on">active</span></h2>
+
+    <div class="code-top">
+      <div class="code-qr">
+        <div class="qr-big"><img src="../artqr/classic.svg" alt="QR code"></div>
+        <div class="dl"><a class="button small" href="#code">↓ PNG</a> <a class="button small" href="#code">↓ SVG</a></div>
+      </div>
+      <div class="code-info">
+        <label class="copy-label" for="c-short">Link</label>
+        <div class="copy-field"><input id="c-short" value="https://qr.viennastruggle.at/nordlicht" readonly><button class="button">Copy</button></div>
+        <dl class="kv">
+          <dt>Target</dt><dd class="mono">https://nordlicht.example/release</dd>
+          <dt>Placement</dt><dd>Poster, Gürtel</dd>
+          <dt>Created</dt><dd>Nov 12, 2026</dd>
+        </dl>
+        <div class="form-actions" style="justify-content:flex-start">
+          <a class="button" href="#code">Edit</a><a class="button ghost" href="#code">Pause</a><a class="button danger" href="#code">Delete</a>
+        </div>
+      </div>
+      <div class="code-extras">
+        <details class="feature-card"><summary>
+          <span class="fc-art"><svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true"><use href="#art-style"/></svg></span>
+          <span class="fc-text"><b>Style it</b><small>Dots, colors, an emoji or your logo in the middle.</small></span>
+          <span class="fc-go" aria-hidden="true"></span></summary>
+          <div class="fc-body"><p>(style editor, unchanged)</p></div></details>
+
+        <details class="feature-card" id="c-tickets" name="after-scan-2" open><summary><span class="new-badge">New</span>
+          <span class="fc-art"><svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true"><use href="#art-tickets"/></svg></span>
+          <span class="fc-text"><b>Sell tickets</b><small>The ticket mini-app. Link your shop or sell right here.</small></span>
+          <span class="fc-go" aria-hidden="true"></span></summary>
+          <div class="fc-body">
+            <p class="tk-q">Where do people pay?</p>
+            <div class="preset-cards">
+              <a class="preset-card" href="#setup" data-set-way="shop"><span class="pc-body">
+                <svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true"><use href="#art-shop"/></svg>
+                <b class="pc-label">My ticket shop</b><small class="pc-hint">A button to your shop or payment link.</small></span></a>
+              <a class="preset-card" href="#setup" data-set-way="here"><span class="pc-body">
+                <svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true"><use href="#art-here"/></svg>
+                <b class="pc-label">Sell right here</b><small class="pc-hint">QR ticket by email, scan at the door.</small></span></a>
+            </div>
+            <p class="fc-foot">Your printed code stays the same. Scans keep going to your target until you start selling.</p>
+          </div></details>
+
+        <details class="feature-card" name="after-scan-2"><summary>
+          <span class="fc-art"><svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true"><use href="#art-miniapp"/></svg></span>
+          <span class="fc-text"><b>Show a mini-app first</b><small>A flyer page, sign-up form or poll between the scan and the target.</small></span>
+          <span class="fc-go" aria-hidden="true"></span></summary>
+          <div class="fc-body"><div class="preset-cards compact">
+              <a class="preset-card tk-feature" href="#code" data-open="c-tickets"><span class="pc-body">
+                <svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true"><use href="#art-tickets"/></svg>
+                <span><b class="pc-label">Sell tickets <i class="tk-star">New</i></b><small class="pc-hint">The mini-app with a till. Has its own card.</small></span></span></a>
+            </div><p class="fc-foot">(then the six other presets, unchanged)</p></div></details>
+      </div>
+    </div>
+
+    <section class="block" style="margin-top:2rem">
+      <h3>Scans</h3><p class="hint">Bots and link previews are not counted.</p>
+      <div class="tiles">
+        <div class="tile"><div class="label">Total</div><div class="value">288</div></div>
+        <div class="tile"><div class="label">Unique visitors</div><div class="value">241</div><div class="sub">per day</div></div>
+        <div class="tile"><div class="label">30 days</div><div class="value">288</div></div>
+        <div class="tile"><div class="label">Mobile</div><div class="value">97%</div></div>
+      </div>
+    </section>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       3 · SET UP TICKETS  (app/step.php in ticket mode)
+       ===================================================================== -->
+  <section class="screen" id="s-setup" data-nav="codes">
+    <div class="dn-note"><span class="dn-tag">Setup</span>
+      <b>The mini-app editor, opened for tickets.</b> Same three columns (choice · form · live phone). The left column asks the one question instead of listing seven presets.
+      New: getting paid is set up <b>right here</b> (today it sends you to Account and fails on save), and saving always works. Until a payout is connected the ticket page simply is not shown yet.
+      <br>Payout is a slot. Today it holds PayPal. When Stripe Connect is built it becomes a second option in the same box, nothing else moves:
+      <span class="dn-switch" role="group" aria-label="Payout options shown">
+        <button type="button" data-era="today" aria-pressed="true">Today: PayPal</button>
+        <button type="button" data-era="later" aria-pressed="false">Later: + Stripe</button>
+      </span></div>
+
+    <div class="page-head">
+      <div>
+        <span class="entity-type">Tickets</span>
+        <h2 class="entity-title">Poster Release Show</h2>
+        <p class="entity-description">People scan your code, see the ticket page, and buy.</p>
+      </div>
+      <div><a class="button ghost" href="#code">← Back to the code</a></div>
+    </div>
+
+    <div class="step-editor-grid">
+      <aside class="step-presets">
+        <h3 class="side-label">Where do people pay?</h3>
+        <div class="preset-cards" role="radiogroup" aria-label="Where do people pay?">
+          <label class="preset-card"><input type="radio" name="s-way" value="shop"><span class="pc-body">
+            <svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true"><use href="#art-shop"/></svg>
+            <b class="pc-label">My ticket shop</b><small class="pc-hint">A button to your shop or payment link. Works right away.</small></span></label>
+          <label class="preset-card"><input type="radio" name="s-way" value="here" checked><span class="pc-body">
+            <svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true"><use href="#art-here"/></svg>
+            <b class="pc-label">Sell right here</b><small class="pc-hint">People pay you directly. QR ticket by email, scan at the door.</small></span></label>
+        </div>
+      </aside>
+
+      <div class="step-main">
+      <form class="step-editor" onsubmit="return false">
+
+        <!-- ---------- box 1: the ticket page (both ways) ---------- -->
+        <div class="tk-box">
+          <h3><span class="tk-n">1</span> Your ticket page</h3>
+          <p class="hint">What people read after scanning.</p>
+          <div class="field"><label for="s-title">Title</label><input id="s-title" value="Nordlicht release show" maxlength="190"></div>
+          <div class="field"><label for="s-intro">Text <span class="opt">(optional)</span></label><textarea id="s-intro" rows="3">Tickets are limited. Grab yours before the show sells out.</textarea></div>
+          <div class="form-grid" data-way="here">
+            <div class="field"><label for="s-price">Ticket price (EUR)</label><input id="s-price" inputmode="decimal" value="12.00" placeholder="10.00"></div>
+            <div class="field"><label for="s-label">Button text <span class="opt">(optional)</span></label><input id="s-label" placeholder="Single Ticket" maxlength="60"></div>
+          </div>
+          <div class="form-grid" data-way="shop" hidden>
+            <div class="field"><label for="s-shop">Link to your shop</label><input id="s-shop" type="url" placeholder="https://">
+              <div class="field-hint">Any shop or payment link works.</div></div>
+            <div class="field"><label for="s-shoplabel">Button text</label><input id="s-shoplabel" placeholder="Buy ticket" maxlength="40"></div>
+          </div>
+        </div>
+
+        <!-- ---------- box 2: getting paid (sell here only) ---------- -->
+        <div class="tk-box" data-way="here">
+          <h3><span class="tk-n" id="s-pay-n">2</span> Getting paid</h3>
+          <p class="hint">Buyers pay you directly. qr never holds your money. Set up once, used for all your codes.</p>
+
+          <div class="tk-pay" data-era="later" hidden role="radiogroup" aria-label="Payout">
+            <label><input type="radio" name="s-pay" value="paypal" checked><span><b>PayPal</b><small>Money lands in your PayPal account.</small></span></label>
+            <label><input type="radio" name="s-pay" value="stripe"><span><b>Stripe</b><small>Cards, Apple Pay, Google Pay, EPS. Paid out to your bank.</small></span></label>
+          </div>
+
+          <div data-pay="paypal">
+            <div class="field"><label for="s-paypal">Your PayPal email</label><input id="s-paypal" type="email" placeholder="you@example.com">
+              <div class="field-hint">The account that receives the ticket money.</div></div>
+          </div>
+          <div data-pay="stripe" hidden>
+            <p class="tk-status"><i class="tk-dot off"></i> Not connected yet</p>
+            <p><a class="button" href="#setup">Connect Stripe ↗</a></p>
+            <p class="field-hint" style="padding-left:0">Opens Stripe for a few minutes (ID and bank details), then brings you back here.</p>
+          </div>
+
+          <details class="feature-card" id="s-seller" open style="margin:6px 0 14px"><summary style="grid-template-columns:1fr 30px;padding-left:14px">
+            <span class="fc-text"><b>Who is selling</b><small id="s-seller-sum">Needed once, because you are the seller.</small></span>
+            <span class="fc-go" aria-hidden="true"></span></summary>
+            <div class="fc-body">
+              <div class="field"><label for="s-sname">Legal name or company</label><input id="s-sname" placeholder="Kollektiv Nordlicht"></div>
+              <div class="field"><label for="s-saddr">Postal address</label><textarea id="s-saddr" rows="2"></textarea></div>
+              <div class="form-grid">
+                <div class="field"><label for="s-smail">Contact email for buyers</label><input id="s-smail" type="email"></div>
+                <div class="field"><label for="s-vat">VAT</label><select id="s-vat"><option>Private seller</option><option>VAT included in ticket price</option><option>VAT exempt</option></select></div>
+              </div>
+              <p class="fc-foot">The ticket page only shows your name. Address and email go on the buyer's receipt, nowhere public.</p>
+            </div></details>
+        </div>
+
+        <!-- ---------- opt-in extras, closed until wanted ---------- -->
+        <p class="side-label">Extras, if you like</p>
+        <div class="tk-extras">
+          <details class="feature-card"><summary>
+            <span class="fc-text"><b>Send people on afterwards</b><small>A link to continue to, e.g. your event page.</small></span>
+            <span class="fc-go" aria-hidden="true"></span></summary>
+            <div class="fc-body">
+              <div class="field"><label for="s-skip">Link</label><input id="s-skip" type="url" value="https://nordlicht.example/release"></div>
+              <div class="field check" data-way="here"><label><input type="checkbox" id="s-block"> Only after buying (no "Skip")</label></div>
+            </div></details>
+          <details class="feature-card" data-way="here"><summary>
+            <span class="fc-text"><b>Event date &amp; invoices</b><small>Show the date, offer buyers an invoice.</small></span>
+            <span class="fc-go" aria-hidden="true"></span></summary>
+            <div class="fc-body">
+              <div class="field"><label for="s-date">Event date</label><input id="s-date" type="date" value="2026-12-12"></div>
+              <div class="field check"><label><input type="checkbox"> Offer invoices (Austrian domestic sale)</label></div>
+            </div></details>
+          <details class="feature-card tk-later" data-way="here" onclick="return false"><summary>
+            <span class="fc-text"><b>More ticket types <span class="tk-soon">later</span></b><small>Early bird, regular, supporter. Each with its own price.</small></span>
+            <span class="fc-go" aria-hidden="true"></span></summary></details>
+          <details class="feature-card tk-later" data-way="here" onclick="return false"><summary>
+            <span class="fc-text"><b>Limit &amp; sale end <span class="tk-soon">later</span></b><small>Only 80 tickets, stop selling at doors.</small></span>
+            <span class="fc-go" aria-hidden="true"></span></summary></details>
+        </div>
+
+        <p class="tk-status" id="s-state"><i class="tk-dot wait"></i> <span>Not on sale yet: add how you get paid.</span></p>
+        <div class="form-actions" style="justify-content:flex-start">
+          <a class="button" id="s-save" href="#on">Save</a>
+          <a class="button ghost" href="#code">Cancel</a>
+        </div>
+        <p class="tk-quiet" data-way="shop" hidden>Want QR tickets and a door scanner instead? Pick <b>Sell right here</b> on the left. Your text stays.</p>
+      </form>
+      </div>
+
+      <aside class="step-preview" aria-label="Live preview">
+        <h3 class="side-label">Live preview</h3>
+        <div class="phone"><div class="phone-screen" id="s-pv"></div></div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       4 · CODE PAGE, tickets on  (app/code.php)
+       ===================================================================== -->
+  <section class="screen" id="s-on" data-nav="codes">
+    <div class="dn-note"><span class="dn-tag">After setup</span>
+      <b>The same card is now the ticket desk for this code.</b> Sales, the door scanner and the orders list are one tap away from the QR code, instead of only under "Orders" in the menu.
+      The mini-app card is gone while tickets are on (one slot per code); switching is the quiet link at the bottom of the card.
+      <span class="dn-switch" role="group" aria-label="Variant">
+        <button type="button" data-on="here" aria-pressed="true">Sell right here</button>
+        <button type="button" data-on="shop" aria-pressed="false">My ticket shop</button>
+        <button type="button" data-on="draft" aria-pressed="false">Not on sale yet</button>
+      </span></div>
+
+    <div class="code-page">
+    <span class="entity-type">Code</span>
+    <h2 class="entity-title">Poster Release Show <span class="badge on">active</span></h2>
+
+    <div class="code-top">
+      <div class="code-qr">
+        <div class="qr-big"><img src="../artqr/classic.svg" alt="QR code"></div>
+        <div class="dl"><a class="button small" href="#on">↓ PNG</a> <a class="button small" href="#on">↓ SVG</a></div>
+      </div>
+      <div class="code-info">
+        <label class="copy-label" for="o-short">Link</label>
+        <div class="copy-field"><input id="o-short" value="https://qr.viennastruggle.at/nordlicht" readonly><button class="button">Copy</button></div>
+        <dl class="kv">
+          <dt>After scanning</dt><dd>Ticket page</dd>
+          <dt>Then</dt><dd class="mono">https://nordlicht.example/release</dd>
+          <dt>Placement</dt><dd>Poster, Gürtel</dd>
+          <dt>Created</dt><dd>Nov 12, 2026</dd>
+        </dl>
+        <div class="form-actions" style="justify-content:flex-start">
+          <a class="button" href="#on">Edit</a><a class="button ghost" href="#on">Pause</a><a class="button danger" href="#on">Delete</a>
+        </div>
+      </div>
+      <div class="code-extras">
+        <!-- variant: sell right here, on sale -->
+        <details class="feature-card" open data-on="here"><summary>
+          <span class="fc-art"><svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true"><use href="#art-tickets"/></svg></span>
+          <span class="fc-text"><b>Tickets</b><small>Single Ticket · 12.00 € · paid to your PayPal</small></span>
+          <span class="fc-go" aria-hidden="true"></span></summary>
+          <div class="fc-body">
+            <p class="tk-status"><i class="tk-dot"></i> On sale</p>
+            <div class="tk-nums">
+              <div><b>23</b><small>sold</small></div>
+              <div><b>276 €</b><small>paid to you</small></div>
+              <div><b>9</b><small>checked in</small></div>
+            </div>
+            <div class="tk-actions">
+              <a class="button" href="#phone">Door scanner</a>
+              <a class="button ghost" href="#else">Orders</a>
+              <a class="button ghost" href="#setup">Edit</a>
+            </div>
+            <p class="tk-quiet"><a href="#on">Pause sales</a> · <a href="#code">Use another mini-app instead</a></p>
+          </div></details>
+
+        <!-- variant: my ticket shop -->
+        <details class="feature-card" open data-on="shop" hidden><summary>
+          <span class="fc-art"><svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true"><use href="#art-tickets"/></svg></span>
+          <span class="fc-text"><b>Tickets</b><small>"Buy ticket" button to tickets.example</small></span>
+          <span class="fc-go" aria-hidden="true"></span></summary>
+          <div class="fc-body">
+            <p class="tk-status"><i class="tk-dot"></i> Live</p>
+            <div class="tk-nums" style="grid-template-columns:1fr 1fr">
+              <div><b>288</b><small>saw the page</small></div>
+              <div><b>61</b><small>tapped buy</small></div>
+            </div>
+            <div class="tk-actions">
+              <a class="button" href="#setup" data-set-way="shop">Edit</a>
+              <a class="button ghost" href="#phone">Try it ↗</a>
+            </div>
+            <p class="tk-quiet">Sales happen in your shop. <a href="#setup" data-set-way="here">Sell right here instead</a> to get QR tickets and a door scanner.</p>
+          </div></details>
+
+        <!-- variant: saved but payout missing -->
+        <details class="feature-card" open data-on="draft" hidden><summary>
+          <span class="fc-art"><svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true"><use href="#art-tickets"/></svg></span>
+          <span class="fc-text"><b>Tickets</b><small>Single Ticket · 12.00 €</small></span>
+          <span class="fc-go" aria-hidden="true"></span></summary>
+          <div class="fc-body">
+            <p class="tk-status"><i class="tk-dot wait"></i> Not on sale yet</p>
+            <p>One thing is missing: how you get paid. Until then scans go straight to your target.</p>
+            <div class="tk-actions"><a class="button" href="#setup" data-set-way="here">Finish setup</a></div>
+          </div></details>
+
+        <details class="feature-card"><summary>
+          <span class="fc-art"><svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true"><use href="#art-style"/></svg></span>
+          <span class="fc-text"><b>Style</b><small>Dots · Berry · Emoji</small></span>
+          <span class="fc-go" aria-hidden="true"></span></summary>
+          <div class="fc-body"><p>(style editor, unchanged)</p></div></details>
+      </div>
+    </div>
+
+    <section class="block" style="margin-top:2rem">
+      <h3>Scans</h3><p class="hint">Bots and link previews are not counted.</p>
+      <div class="tiles">
+        <div class="tile"><div class="label">Total</div><div class="value">288</div></div>
+        <div class="tile"><div class="label">Unique visitors</div><div class="value">241</div><div class="sub">per day</div></div>
+        <div class="tile"><div class="label">30 days</div><div class="value">288</div></div>
+        <div class="tile"><div class="label">Mobile</div><div class="value">97%</div></div>
+        <div class="tile" data-on="here"><div class="label">Tickets</div><div class="value">23</div><div class="sub">8% of scans</div></div>
+      </div>
+    </section>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       5 · ON THE PHONE  (step.php, ticket-receipt.php, app/ticket-scan.php)
+       ===================================================================== -->
+  <section class="screen" id="s-phone" data-nav="codes">
+    <div class="dn-note"><span class="dn-tag">Phone</span>
+      <b>What people see after scanning the poster.</b> One screen, one obvious button. The price is on the button. Who sells and how you pay sit right under it.
+      Optional things (name on the ticket, invoice) are folded away, the same progressive rule as in the app. No account, no app install for the buyer.</div>
+
+    <span class="entity-type">For the person scanning</span>
+    <h2 class="entity-title">On the phone</h2>
+
+    <div class="tk-phones">
+      <figure>
+        <div class="phone"><div class="phone-screen">
+          <span class="tk-when">Sat 12 Dec</span>
+          <h4>Nordlicht release show</h4>
+          <p>Tickets are limited. Grab yours before the show sells out.</p>
+          <span class="pv-btn">Single Ticket · 12.00 €</span>
+          <p class="tk-fine">Pay with PayPal.<br>Sold by Kollektiv Nordlicht.</p>
+          <details><summary>Name on the ticket (optional)</summary><div class="pv-in" style="margin-top:6px"></div></details>
+          <details><summary>Need an invoice?</summary><p style="font-weight:500;margin-top:6px">Billing name, address, VAT ID.</p></details>
+          <p class="pv-skip">Skip →</p>
+        </div></div>
+        <figcaption><b>1 · Scan → ticket page</b>Sell right here. "Skip" only shows when you set a link to continue to and did not lock it.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="phone"><div class="phone-screen">
+          <h4>You are in!</h4>
+          <p>Show this code at the door.</p>
+          <img class="tk-qr" src="../artqr/classic.svg" alt="Ticket QR code">
+          <p class="tk-code">TKT-7K4M-P9RX</p>
+          <p style="text-align:center"><b>Nordlicht release show</b><br>Single Ticket · Mara K.</p>
+          <span class="pv-btn pv-link">Save as PDF</span>
+          <span class="pv-opt">Add to Wallet</span>
+          <p class="tk-fine">Also sent to your email.</p>
+        </div></div>
+        <figcaption><b>2 · Paid → the ticket</b>Straight after paying, and by email. Works today (receipt page, PDF, wallet).</figcaption>
+      </figure>
+
+      <figure>
+        <div class="phone"><div class="tk-cam">
+          <div class="tk-frame">Point the camera at a ticket QR code.</div>
+          <div class="tk-result ok"><b>Checked in</b>Single Ticket · Mara K.</div>
+          <div class="tk-result no"><b>Already used</b>Checked in today at 21:14</div>
+          <span style="text-align:center;text-decoration:underline">Enter ticket number</span>
+        </div></div>
+        <figcaption><b>3 · At the door</b>Your phone, opened from "Door scanner" on the code page. Big green or red, nothing to read.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="phone"><div class="phone-screen">
+          <h4>Nordlicht release show</h4>
+          <p>Doors 20:00, live 21:00. Tickets in our shop.</p>
+          <span class="pv-btn">Buy ticket ↗</span>
+          <span class="pv-opt">Continue →</span>
+          <p class="tk-fine">Opens tickets.example</p>
+        </div></div>
+        <figcaption><b>Variant · My ticket shop</b>Same page, the button leaves to your shop. Payment and tickets are the shop's business.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="phone"><div class="phone-screen">
+          <span class="tk-when">Sat 12 Dec</span>
+          <h4>Nordlicht release show</h4>
+          <p>Tickets are limited. Grab yours before the show sells out.</p>
+          <span class="tk-soldout">Sold out</span>
+          <span class="pv-opt">Continue →</span>
+        </div></div>
+        <figcaption><b>Later · Sold out / sale ended</b>Comes with "Limit &amp; sale end". The page stays, the button turns into a plain message.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       6 · ELSEWHERE  (menu, app/orders.php, landing, nudge)
+       ===================================================================== -->
+  <section class="screen" id="s-else" data-nav="tickets">
+    <div class="dn-note"><span class="dn-tag">Other touchpoints</span>
+      Small things that make tickets findable without adding a single always-open panel.</div>
+
+    <span class="entity-type">Tickets</span>
+    <h2 class="entity-title">Tickets</h2>
+    <p class="entity-description">Everything you sold, across all your codes.</p>
+
+    <h3 class="tk-h">a · Menu item says what it is</h3>
+    <div class="dn-note">"Orders · Ticket sales" becomes <b>"Tickets · Sales &amp; check-in"</b> (DE: "Tickets · Verkauf &amp; Einlass"). An organiser who has never sold anything does not look under "Orders". See the menu on the left.</div>
+
+    <h3 class="tk-h">b · Empty state explains the feature</h3>
+    <div class="dn-note">Today the page only says "No paid ticket orders yet." This is the one place a curious organiser lands, so it should explain and lead somewhere.</div>
+    <div class="tk-empty">
+      <svg class="preset-art" viewBox="0 0 160 110" aria-hidden="true"><use href="#art-door"/></svg>
+      <div>
+        <h3>No tickets sold yet</h3>
+        <ol>
+          <li>Open one of your codes and tap <b>Sell tickets</b>.</li>
+          <li>People scan the poster, pay, and get a QR ticket by email.</li>
+          <li>At the door you scan them in with your phone.</li>
+        </ol>
+        <a class="button" href="#code">Pick a code</a>
+      </div>
+    </div>
+
+    <h3 class="tk-h">c · Landing page: stays about the link that can change</h3>
+    <div class="dn-note">No ticket section, no ticket hero. The existing row of use-case words keeps "Tickets"; that one word becomes a link to a content page (<code>/en/tickets</code>, <code>/de/tickets</code>) like the existing FAQ and "for artists" pages. Good for search, invisible to everyone else.</div>
+    <div class="tk-chips"><span>Zines</span><a href="#else">Tickets</a><span>Price tags</span><span>Studio doors</span><span>Tote bags</span></div>
+
+    <h3 class="tk-h">d · After the first scans (optional)</h3>
+    <div class="dn-note"><b>Not recommended for now.</b> It is the one pushy idea here: a line shown once per code when it has 25+ scans and no mini-app. Kept only as a fallback in case the cards do not get noticed.</div>
+    <div class="tk-nudge"><span>288 people scanned this poster. Selling tickets for it?</span>
+      <a class="button small" href="#code">Sell tickets</a><a class="linklike" href="#else" style="font-size:14px">No thanks</a></div>
+  </section>
+
+  </main>
+</div>
+<div class="fade-bottom"></div>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  /* ---- screens ---- */
+  const show = () => {
+    const id = (location.hash || '#new').slice(1);
+    const scr = $('#s-' + id) || $('#s-new');
+    $$('.screen').forEach((s) => s.classList.toggle('on', s === scr));
+    $$('.dn-bar a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + scr.id.slice(2)));
+    $$('[data-nav]:not(.screen)').forEach((a) => a.dataset.nav === scr.dataset.nav ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+    window.scrollTo(0, 0);
+  };
+  window.addEventListener('hashchange', show);
+
+  /* ---- 1 new code: the tickets card ---- */
+  const nCard = $('#n-tickets'), nCreate = $('#n-create'), nHint = $('#n-target-hint');
+  const nSync = () => {
+    const way = nCard.open ? ($('input[name="n-way"]:checked') || {}).value : '';
+    $$('#n-tickets .tk-reveal').forEach((r) => { r.hidden = r.dataset.way !== way; });
+    nCreate.textContent = way ? 'Create code and set up tickets →' : 'Create code';
+    nCreate.setAttribute('href', way ? '#setup' : '#code');
+    nHint.textContent = way ? 'Optional. Where people go after the ticket page.' : 'Optional. Leave empty if the mini-app is the destination.';
+    if (way) setWay(way);
+  };
+  nCard.addEventListener('toggle', nSync);
+  $$('input[name="n-way"]').forEach((i) => i.addEventListener('change', nSync));
+  // carry what was typed on the new-code page into the setup
+  $('#n-price').addEventListener('input', (e) => { $('#s-price').value = e.target.value; preview(); });
+  $('#n-shop').addEventListener('input', (e) => { $('#s-shop').value = e.target.value; preview(); });
+
+  /* ---- 3 setup ---- */
+  let era = 'today';
+  const way = () => $('input[name="s-way"]:checked').value;
+  function setWay(w) { $$('input[name="s-way"]').forEach((i) => { i.checked = i.value === w; }); sync(); }
+  $$('[data-set-way]').forEach((a) => a.addEventListener('click', () => setWay(a.dataset.setWay)));
+
+  function sync() {
+    const w = way(), setup = $('#s-setup');
+    $$('[data-way]', setup).forEach((el) => { el.hidden = el.dataset.way !== w; });
+    $$('[data-era]', setup).forEach((el) => { if (el.tagName !== 'BUTTON') el.hidden = el.dataset.era !== era; });
+    const pay = era === 'later' ? $('input[name="s-pay"]:checked').value : 'paypal';
+    $$('[data-pay]', setup).forEach((el) => { el.hidden = el.dataset.pay !== pay; });
+    // readiness
+    const sellerOk = $('#s-sname').value.trim() && $('#s-saddr').value.trim() && $('#s-smail').value.includes('@');
+    const payOk = pay === 'paypal' && $('#s-paypal').value.includes('@');
+    $('#s-seller-sum').textContent = sellerOk ? $('#s-sname').value.trim() + ' · ' + $('#s-vat').value : 'Needed once, because you are the seller.';
+    $('#s-pay-n').classList.toggle('ok', !!(sellerOk && payOk));
+    $('#s-pay-n').textContent = sellerOk && payOk ? '✓' : '2';
+    const state = $('#s-state'), dot = $('i', state), txt = $('span', state), save = $('#s-save');
+    let ready, msg;
+    if (w === 'shop') { ready = /^https?:\/\/.+\..+/.test($('#s-shop').value.trim()); msg = ready ? 'Ready. The button opens your shop.' : 'Add the link to your shop.'; }
+    else if (!(parseFloat($('#s-price').value.replace(',', '.')) > 0)) { ready = false; msg = 'Add a ticket price.'; }
+    else { ready = !!(sellerOk && payOk); msg = ready ? 'Ready to sell.' : 'Not on sale yet: add how you get paid.'; }
+    dot.className = 'tk-dot' + (ready ? '' : ' wait');
+    txt.textContent = msg;
+    save.textContent = ready ? (w === 'shop' ? 'Save and go live' : 'Start selling') : 'Save for later';
+    save.dataset.on = w === 'shop' ? 'shop' : ready ? 'here' : 'draft';
+    preview();
+  }
+
+  function preview() {
+    const w = way(), date = $('#s-date').value;
+    let h = '';
+    if (w === 'here' && date) h += '<span class="tk-when">' + esc(new Date(date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })) + '</span>';
+    h += '<h4>' + esc($('#s-title').value) + '</h4>';
+    if ($('#s-intro').value.trim()) h += '<p>' + esc($('#s-intro').value).replace(/\n/g, '<br>') + '</p>';
+    const skip = $('#s-skip').value.trim();
+    if (w === 'here') {
+      const p = parseFloat($('#s-price').value.replace(',', '.'));
+      h += '<span class="pv-btn">' + esc(($('#s-label').value.trim() || 'Single Ticket') + (p > 0 ? ' · ' + p.toFixed(2) + ' €' : '')) + '</span>';
+      const pay = era === 'later' && $('input[name="s-pay"]:checked').value === 'stripe' ? 'Card, Apple Pay, Google Pay, EPS.' : 'Pay with PayPal.';
+      const who = $('#s-sname').value.trim();
+      h += '<p class="tk-fine">' + pay + (who ? '<br>Sold by ' + esc(who) + '.' : '') + '</p>';
+      if (skip && !$('#s-block').checked) h += '<p class="pv-skip">Skip →</p>';
+    } else {
+      h += '<span class="pv-btn">' + esc($('#s-shoplabel').value.trim() || 'Buy ticket') + ' ↗</span>';
+      if (skip) h += '<span class="pv-opt">Continue →</span>';
+    }
+    $('#s-pv').innerHTML = h;
+  }
+  $('#s-setup').addEventListener('input', sync);
+  $('#s-setup').addEventListener('change', sync);
+  $$('button[data-era]').forEach((b) => b.addEventListener('click', () => {
+    era = b.dataset.era;
+    $$('button[data-era]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    sync();
+  }));
+
+  /* ---- 4 code page with tickets: variants ---- */
+  function setOn(v) {
+    $$('#s-on [data-on]').forEach((el) => {
+      if (el.tagName === 'BUTTON') el.setAttribute('aria-pressed', String(el.dataset.on === v));
+      else el.hidden = el.dataset.on !== v;
+    });
+  }
+  $$('#s-on button[data-on]').forEach((b) => b.addEventListener('click', () => setOn(b.dataset.on)));
+
+  // the wide "Sell tickets" tile inside the mini-app card opens the tickets card (which closes the mini-app card)
+  document.querySelectorAll('[data-open]').forEach((a) => a.addEventListener('click', (e) => {
+    e.preventDefault();
+    const card = document.getElementById(a.dataset.open);
+    card.open = true;
+    card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }));
+
+  // saving in the setup lands on the matching state of the code page
+  $('#s-save').addEventListener('click', (e) => setOn(e.currentTarget.dataset.on));
+
+  sync(); setOn('here'); nSync(); show();
+})();
+</script>
+</body>
+</html>
